@@ -153,8 +153,6 @@ struct RadialMenuView: View {
 
     private var hubSize: CGFloat { Self.ringSize * Self.hubFraction }
     private let labelRadius: CGFloat = 80
-    /// Two lines of 12pt text. Shared with the ring editor so both rings wrap identically.
-    static let labelBlockHeight: CGFloat = 30
     private var geometry: RadialGeometry {
         RadialGeometry(outerRadius: Self.ringSize / 2, hubRadius: hubSize / 2, labelRadius: labelRadius)
     }
@@ -327,35 +325,15 @@ struct RadialMenuView: View {
     // MARK: - Labels
 
     @ViewBuilder private func wedgeLabel(_ index: Int) -> some View {
-        let angle = Double(index) * .pi / 4          // clockwise from up
         let isSelected = model.selection == .wedge(index)
-        let label = model.labels[index]
         // Petals travel outward as the ring opens, but they do not retract on the way out.
-        let radius = labelRadius * (model.isVisible ? 1.0 : hiddenLabelScale)
+        let center = geometry.labelCenter(wedge: index, radius: labelRadius * (model.isVisible ? 1.0 : hiddenLabelScale))
 
-        Text(label ?? "+")
-            .font(.system(size: 12, weight: label == nil ? .regular : .semibold))
-            .foregroundStyle(labelColor(isSelected: isSelected, isEmpty: label == nil))
-            // The ring is translucent, so type carries its own contrast over any background.
-            .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-            .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
-            .scaleEffect(isSelected ? 1.06 : 1.0)
+        WedgeLabel(text: model.labels[index], isSelected: isSelected, geometry: geometry, wedge: index)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isSelected)
-            // A long name wraps to a second line inside a fixed two-line slot, so one-line neighbors
-            // sit at the same anchor; past two lines it loses its tail. Size never changes.
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .frame(width: geometry.labelBlockWidth(wedge: index, blockHeight: Self.labelBlockHeight),
-                   height: Self.labelBlockHeight)
-            .offset(x: radius * sin(angle), y: -radius * cos(angle))
+            .offset(x: center.x, y: center.y)
             .opacity(model.isVisible ? 1.0 : 0.0)
             .animation(model.isVisible ? bloom.delay(labelDelay + Double(index) * 0.014) : dismiss,
                        value: model.isVisible)
-    }
-
-    private func labelColor(isSelected: Bool, isEmpty: Bool) -> Color {
-        if isSelected { return .white }
-        if isEmpty { return .white.opacity(0.34) }
-        return .white.opacity(0.94)
     }
 }

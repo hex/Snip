@@ -31,7 +31,6 @@ final class EventTapEngine {
     /// The commit click of a latched ring is consumed; its mouse-up must be consumed too, or the app
     /// underneath sees an up without a down.
     private var swallowNextLeftUp = false
-    private static let escapeKeyCode: Int64 = 53
     private var isOpen: Bool { openTrigger != nil }
     /// The binding that opened the ring, captured at open so drag/commit tracking and the watchdog
     /// stay on it even if the frontmost app (and with it the armed binding) changes mid-hold.
@@ -71,6 +70,9 @@ final class EventTapEngine {
 
         observeFrontmost()
 
+        // Left clicks are in the mask even with the trackpad switch off: routing is swapped live on a
+        // config change (the tap is not rebuilt), so the mask cannot follow the switch. Outside a
+        // latched ring they fall straight through `default`.
         let mask: CGEventMask =
             (1 << CGEventType.otherMouseDown.rawValue) |
             (1 << CGEventType.otherMouseUp.rawValue) |
@@ -134,17 +136,13 @@ final class EventTapEngine {
 
     /// Opens a latched ring under the cursor, if the trackpad tap is live for the app in front.
     /// Called on main by the trackpad monitor; session state belongs to the tap thread, so the work
-    /// hops there. A ring that is already open (by any trigger) ignores the tap. Nothing is held, so
-    /// `heldBinding` stays nil and no watchdog is armed.
+    /// hops there. A ring that is already open (by any trigger) ignores the tap.
     func openLatchedSession() {
         guard let tapRunLoop else { return }
         CFRunLoopPerformBlock(tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
             guard let self, !self.isOpen, self.trackpadTapArmed,
                   let location = CGEvent(source: nil)?.location else { return }
-            self.anchor = location
-            self.selection = .none
-            self.openTrigger = .latched
-            DispatchQueue.main.async { self.onBloom(self.anchor) }
+            self.beginSession(at: location, trigger: .latched, binding: nil)
         }
         CFRunLoopWakeUp(tapRunLoop)
     }
@@ -272,7 +270,7 @@ final class EventTapEngine {
             return nil
 
         case .keyDown where openTrigger == .latched
-            && event.getIntegerValueField(.keyboardEventKeycode) == Self.escapeKeyCode:
+            && event.getIntegerValueField(.keyboardEventKeycode) == Int64(TriggerCapture.escapeKeyCode):
             closeAndCancel()
             return nil
 
@@ -281,13 +279,15 @@ final class EventTapEngine {
         }
     }
 
-    /// Anchors a new drag session under the cursor and blooms the ring.
-    private func beginSession(at location: CGPoint, trigger: OpenTrigger, binding: TriggerBinding) {
+    /// Anchors a new session under the cursor and blooms the ring. A held trigger passes its binding
+    /// so release tracking and the watchdog follow it; a latched ring holds nothing and passes nil.
+    private func beginSession(at location: CGPoint, trigger: OpenTrigger, binding: TriggerBinding?) {
         anchor = location
         selection = .none
         openTrigger = trigger
         heldBinding = binding
-        armWatchdog(for: binding)
+        swallowNextLeftUp = false
+        if let binding { armWatchdog(for: binding) }
         DispatchQueue.main.async { self.onBloom(self.anchor) }
     }
 

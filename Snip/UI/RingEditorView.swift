@@ -278,30 +278,21 @@ private struct RingBoard: View {
     /// The wedge's label (or a + when empty) plus a circular tap/drag target at the wedge centroid.
     /// While this wedge is being dragged its label is hidden here and drawn as the moving ghost.
     private func wedgePetal(_ index: Int) -> some View {
-        let angle = Double(index) * .pi / 4   // clockwise from up
         let snippet = model.snippet(inSlot: index)
         let isSelected = snippet != nil && snippet?.id == selection
         let text = snippet.map { $0.label.isEmpty ? "Untitled" : $0.label }
         let isDragging = drag?.slot == index
+        let center = geometry.labelCenter(wedge: index, radius: labelRadius)
 
         return ZStack {
             Circle().fill(Color.white.opacity(0.001)).frame(width: 68, height: 68)
             if !isDragging {
-                Text(text ?? "+")
-                    .font(.system(size: 12, weight: text == nil ? .regular : .semibold))
-                    .foregroundStyle(labelColor(isSelected: isSelected, isEmpty: text == nil))
-                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                    .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
-                    .scaleEffect(isSelected ? 1.06 : 1.0)
+                WedgeLabel(text: text, isSelected: isSelected, geometry: geometry, wedge: index)
                     .animation(.easeOut(duration: 0.12), value: isSelected)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(width: geometry.labelBlockWidth(wedge: index, blockHeight: RadialMenuView.labelBlockHeight),
-                           height: RadialMenuView.labelBlockHeight)
             }
         }
         .contentShape(Circle())
-        .offset(x: labelRadius * sin(angle), y: -labelRadius * cos(angle))
+        .offset(x: center.x, y: center.y)
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named("ring"))
                 .onChanged { value in
@@ -354,9 +345,4 @@ private struct RingBoard: View {
         return Int((a / (2 * .pi / 8)).rounded()) % 8
     }
 
-    private func labelColor(isSelected: Bool, isEmpty: Bool) -> Color {
-        if isSelected { return .white }
-        if isEmpty { return .white.opacity(0.34) }
-        return .white.opacity(0.94)
-    }
 }

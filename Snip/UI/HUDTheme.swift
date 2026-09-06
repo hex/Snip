@@ -1,5 +1,6 @@
 // ABOUTME: The main window's dark-HUD design tokens: the "Detent" machined-instrument language.
 // ABOUTME: One cool-graphite ramp climbed by depth-of-cut; the system accent is the only signal color.
+import SnipKit
 import SwiftUI
 import AppKit
 
@@ -56,6 +57,34 @@ struct HUDBackground: View {
 }
 
 /// The engraved calibration cap: a small letter-spaced uppercase label that heads a section.
+/// A wedge's name as both rings draw it: fixed two-line slot sized to the wedge, tail-truncated past
+/// that, lit when selected. Each ring adds its own entrance animation and offset around this.
+struct WedgeLabel: View {
+    let text: String?          // nil is an empty slot, drawn as a faint +
+    let isSelected: Bool
+    let geometry: RadialGeometry
+    let wedge: Int
+
+    var body: some View {
+        Text(text ?? "+")
+            .font(.system(size: 12, weight: text == nil ? .regular : .semibold))
+            .foregroundStyle(color)
+            // The ring is translucent, so type carries its own contrast over any background.
+            .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+            .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
+            .scaleEffect(isSelected ? 1.06 : 1.0)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(width: geometry.labelBlockWidth(wedge: wedge), height: geometry.labelBlockHeight)
+    }
+
+    private var color: Color {
+        if isSelected { return .white }
+        if text == nil { return .white.opacity(0.34) }
+        return .white.opacity(0.94)
+    }
+}
+
 struct FieldLabel: View {
     private let text: String
     init(_ text: String) { self.text = text }

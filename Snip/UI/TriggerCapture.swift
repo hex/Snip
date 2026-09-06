@@ -7,8 +7,10 @@ import SnipKit
 enum TriggerCapture {
     /// Escape cancels a recording instead of becoming the trigger: a hold-Escape binding would eat
     /// the key in every app it's armed for.
+    static let escapeKeyCode: UInt16 = 53
+
     static func isEscape(_ event: NSEvent) -> Bool {
-        event.type == .keyDown && event.keyCode == 53
+        event.type == .keyDown && event.keyCode == Self.escapeKeyCode
     }
 
     /// The hold binding and label for a captured press: a key chord or a mouse button.
@@ -49,7 +51,7 @@ enum TriggerCapture {
         case 49: return "Space"
         case 36: return "Return"
         case 48: return "Tab"
-        case 53: return "Escape"
+        case Self.escapeKeyCode: return "Escape"
         case 51: return "Delete"
         case 123: return "←"
         case 124: return "→"

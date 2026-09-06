@@ -72,18 +72,13 @@ public struct TokenResolver {
         var cursor = body.startIndex
         for match in TokenScanner.matches(in: body) {
             appendText(String(body[cursor..<match.range.lowerBound]))
-            let token = String(body[match.range])
-            switch match.kind {
-            case .value:
-                switch token {
-                case "{date}": appendText(formatted(dateStyle: .medium, timeStyle: .none))
-                case "{time}": appendText(formatted(dateStyle: .none, timeStyle: .short))
-                default: appendText(clipboard() ?? "")   // {clipboard}
-                }
-            case .key:
-                appendKey(token == "{tab}" ? .tab : .enter)   // {enter} and {return} both send Return
-            case .caret:
-                caretActive = true
+            switch match.token {
+            case .date: appendText(formatted(dateStyle: .medium, timeStyle: .none))
+            case .time: appendText(formatted(dateStyle: .none, timeStyle: .short))
+            case .clipboard: appendText(clipboard() ?? "")
+            case .enter, .return: appendKey(.enter)   // both send Return
+            case .tab: appendKey(.tab)
+            case .caret: caretActive = true
             }
             cursor = match.range.upperBound
         }

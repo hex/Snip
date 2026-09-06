@@ -120,19 +120,22 @@ struct LibraryView: View {
         return model.library.snippets.firstIndex { $0.id == selection }
     }
 
-    /// A snippet field binding by index, tolerant of the snippet vanishing: after a delete, SwiftUI
+    /// A snippet field binding by identity, tolerant of the snippet vanishing: after a delete, SwiftUI
     /// still reads the bound value once while the editor is torn down (the label field's end-editing
-    /// callback, for one), and a plain `$snippets[index]` traps there.
-    private func field(_ keyPath: WritableKeyPath<Snippet, String>, at index: Int) -> Binding<String> {
+    /// callback, for one), and a binding into `snippets[index]` traps there.
+    private func field(_ keyPath: WritableKeyPath<Snippet, String>, of id: Snippet.ID) -> Binding<String> {
         Binding(
-            get: { model.library.snippets.indices.contains(index) ? model.library.snippets[index][keyPath: keyPath] : "" },
-            set: { if model.library.snippets.indices.contains(index) { model.library.snippets[index][keyPath: keyPath] = $0 } })
+            get: { model.library.snippets.first { $0.id == id }?[keyPath: keyPath] ?? "" },
+            set: { value in
+                guard let i = model.library.snippets.firstIndex(where: { $0.id == id }) else { return }
+                model.library.snippets[i][keyPath: keyPath] = value
+            })
     }
 
     @ViewBuilder private func editor(for index: Int) -> some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 7) {
-                TextField("Label", text: field(\.label, at: index))
+                TextField("Label", text: field(\.label, of: model.library.snippets[index].id))
                     .textFieldStyle(.plain)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(HUD.textPrimary)
@@ -146,7 +149,7 @@ struct LibraryView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 FieldLabel("TEXT")
-                TokenTextView(text: field(\.body, at: index))
+                TokenTextView(text: field(\.body, of: model.library.snippets[index].id))
                     .frame(minHeight: 160, maxHeight: 320)
                     .background(RoundedRectangle(cornerRadius: 10).fill(HUD.field))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HUD.hairline, lineWidth: 1))
@@ -164,12 +167,12 @@ struct LibraryView: View {
     private func tokenShelf(index: Int) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(["{date}", "{time}", "{clipboard}", "{enter}", "{tab}", "$|"], id: \.self) { token in
+                ForEach(Token.shelf, id: \.literal) { token in
                     Button {
-                        model.library.snippets[index].body += token
+                        field(\.body, of: model.library.snippets[index].id).wrappedValue += token.literal
                         model.save()
                     } label: {
-                        Text(token)
+                        Text(token.literal)
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(HUD.textSecondary)
                             .padding(.horizontal, 8)
@@ -184,12 +187,12 @@ struct LibraryView: View {
         }
     }
 
-    private func helpText(for token: String) -> String {
+    private func helpText(for token: Token) -> String {
         switch token {
-        case "{enter}": return "Send a Return keypress (submits in chat apps)"
-        case "{tab}": return "Send a Tab keypress"
-        case "$|": return "Place the cursor here after inserting"
-        default: return "Insert \(token)"
+        case .enter, .return: return "Send a Return keypress (submits in chat apps)"
+        case .tab: return "Send a Tab keypress"
+        case .caret: return "Place the cursor here after inserting"
+        case .date, .time, .clipboard: return "Insert \(token.literal)"
         }
     }
 

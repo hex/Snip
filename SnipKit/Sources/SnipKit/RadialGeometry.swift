@@ -9,21 +9,36 @@ public struct RadialGeometry {
     public let outerRadius: CGFloat
     public let hubRadius: CGFloat
     public let labelRadius: CGFloat
+    /// The fixed height of a label slot: two lines of the 12pt wedge type. One-line and two-line
+    /// names share the slot, so neighbors sit at the same anchor.
+    public let labelBlockHeight: CGFloat
 
-    public init(outerRadius: CGFloat, hubRadius: CGFloat, labelRadius: CGFloat) {
+    public init(outerRadius: CGFloat, hubRadius: CGFloat, labelRadius: CGFloat, labelBlockHeight: CGFloat = 30) {
         self.outerRadius = outerRadius
         self.hubRadius = hubRadius
         self.labelRadius = labelRadius
+        self.labelBlockHeight = labelBlockHeight
     }
 
-    /// The widest horizontal block of `blockHeight`, centered on the wedge's label point, that stays
-    /// inside the wedge (between its spokes, outside the hub, inside the rim). Both horizontal
+    /// The wedge's centre angle, clockwise from up.
+    public func angle(wedge index: Int) -> CGFloat {
+        CGFloat(index) * 2 * .pi / CGFloat(Self.wedgeCount)
+    }
+
+    /// Where a wedge's label sits, for a label ring of the given radius (the overlay shrinks the
+    /// radius while the ring is hidden, so it is a parameter, not `labelRadius`).
+    public func labelCenter(wedge index: Int, radius: CGFloat) -> CGPoint {
+        let angle = angle(wedge: index)
+        return CGPoint(x: radius * sin(angle), y: -radius * cos(angle))
+    }
+
+    /// The widest horizontal block of `labelBlockHeight`, centered on the wedge's label point, that
+    /// stays inside the wedge (between its spokes, outside the hub, inside the rim). Both horizontal
     /// edges of the block are checked and the narrower wins; text is centered on the label point,
     /// so the width is twice the shorter of the leftward and rightward runs.
-    public func labelBlockWidth(wedge index: Int, blockHeight: CGFloat) -> CGFloat {
-        let angle = CGFloat(index) * 2 * .pi / CGFloat(Self.wedgeCount)   // clockwise from up
-        let center = CGPoint(x: labelRadius * sin(angle), y: -labelRadius * cos(angle))
-        let edges = [center.y - blockHeight / 2, center.y + blockHeight / 2]
+    public func labelBlockWidth(wedge index: Int) -> CGFloat {
+        let center = labelCenter(wedge: index, radius: labelRadius)
+        let edges = [center.y - labelBlockHeight / 2, center.y + labelBlockHeight / 2]
         let runs = edges.flatMap { y -> [CGFloat] in
             let p = CGPoint(x: center.x, y: y)
             return [run(from: p, direction: -1, wedge: index), run(from: p, direction: 1, wedge: index)]

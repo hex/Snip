@@ -60,9 +60,7 @@ struct TokenTextView: NSViewRepresentable {
     private static let caretColor = NSColor.systemOrange
     private static let caretBackground = NSColor.systemOrange.withAlphaComponent(0.14)
 
-    private static var plainAttributes: [NSAttributedString.Key: Any] {
-        [.font: font, .foregroundColor: bodyColor]
-    }
+    private static let plainAttributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: bodyColor]
 
     /// Recolors the whole body: reset to plain, then tint each scanner match. The body is short
     /// (a snippet), so a full pass per keystroke is cheap and never leaves stale color behind.
