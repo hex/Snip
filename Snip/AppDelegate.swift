@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let permissions = PermissionsCoordinator()
     private var overlay: OverlayPanelController!
     private var engine: EventTapEngine!
+    private var trackpad: TrackpadMonitor?
     private let paster = PasteEngine()
     private var mainWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -59,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMainMenu()
         overlay = OverlayPanelController(model: model)   // prewarms the panel + SwiftUI graph
         startEventTap()
+        startTrackpadMonitor()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = menuBarDialImage()
         statusItem.button?.image?.accessibilityDescription = "Snip"
@@ -212,6 +214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onCancel: { [weak self] in self?.overlay.hide() })
 
         if !engine.start() { permissions.requestTrust() }
+    }
+
+    /// Contact frames flow whenever the private framework is available; the engine decides whether a
+    /// tap opens anything, by the binding armed for the app in front.
+    private func startTrackpadMonitor() {
+        guard let monitor = TrackpadMonitor() else { return }
+        trackpad = monitor
+        monitor.start { [weak self] in self?.engine?.openLatchedSession() }
     }
 
     private func fire(_ selection: RadialSelection) {
