@@ -118,6 +118,9 @@ private struct RingBoard: View {
     private var outerRadius: CGFloat { Self.size / 2 }
     private var hubRadius: CGFloat { outerRadius * Self.hubFraction }
     private let labelRadius: CGFloat = 90
+    private var geometry: RadialGeometry {
+        RadialGeometry(outerRadius: outerRadius, hubRadius: hubRadius, labelRadius: labelRadius)
+    }
 
     /// The wedge currently being dragged and where its label sits (ring coordinate space).
     @State private var drag: DragState?
@@ -292,7 +295,8 @@ private struct RingBoard: View {
                     .scaleEffect(isSelected ? 1.06 : 1.0)
                     .animation(.easeOut(duration: 0.12), value: isSelected)
                     .lineLimit(1)
-                    .frame(width: 76)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: geometry.labelWidth(wedge: index))
             }
         }
         .contentShape(Circle())

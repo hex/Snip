@@ -153,6 +153,9 @@ struct RadialMenuView: View {
 
     private var hubSize: CGFloat { Self.ringSize * Self.hubFraction }
     private let labelRadius: CGFloat = 80
+    private var geometry: RadialGeometry {
+        RadialGeometry(outerRadius: Self.ringSize / 2, hubRadius: hubSize / 2, labelRadius: labelRadius)
+    }
 
     /// The wedge to light while the pointer is over one.
     private var litIndex: Int? {
@@ -320,6 +323,10 @@ struct RadialMenuView: View {
             .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
             .scaleEffect(isSelected ? 1.06 : 1.0)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isSelected)
+            // A long label shrinks a little, then loses its tail, rather than crossing a spoke.
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(width: geometry.labelWidth(wedge: index))
             .offset(x: radius * sin(angle), y: -radius * cos(angle))
             .opacity(model.isVisible ? 1.0 : 0.0)
             .animation(model.isVisible ? bloom.delay(labelDelay + Double(index) * 0.014) : dismiss,
