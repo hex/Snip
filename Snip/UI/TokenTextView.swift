@@ -30,6 +30,9 @@ struct TokenTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        // The same NSTextView serves every snippet the editor shows in turn, so the coordinator must
+        // always write into the binding of the snippet on screen now, never the one it was made for.
+        context.coordinator.parent = self
         let textView = scroll.documentView as! NSTextView
         // Writing the string back on every SwiftUI tick would reset the caret; only do it when the
         // model changed elsewhere (the token shelf appending, or a different snippet selected).
@@ -41,7 +44,7 @@ struct TokenTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
-        private let parent: TokenTextView
+        var parent: TokenTextView
         init(_ parent: TokenTextView) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
