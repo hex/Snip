@@ -294,9 +294,10 @@ private struct RingBoard: View {
                     .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
                     .scaleEffect(isSelected ? 1.06 : 1.0)
                     .animation(.easeOut(duration: 0.12), value: isSelected)
-                    .lineLimit(1)
-                    .frame(width: geometry.spokeLabelLength)
-                    .rotationEffect(.degrees(geometry.spokeLabelRotationDegrees(wedge: index)))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .frame(width: geometry.labelBlockWidth(wedge: index, blockHeight: RadialMenuView.labelBlockHeight),
+                           height: RadialMenuView.labelBlockHeight)
             }
         }
         .contentShape(Circle())

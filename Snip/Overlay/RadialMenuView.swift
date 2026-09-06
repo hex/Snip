@@ -153,6 +153,8 @@ struct RadialMenuView: View {
 
     private var hubSize: CGFloat { Self.ringSize * Self.hubFraction }
     private let labelRadius: CGFloat = 80
+    /// Two lines of 12pt text. Shared with the ring editor so both rings wrap identically.
+    static let labelBlockHeight: CGFloat = 30
     private var geometry: RadialGeometry {
         RadialGeometry(outerRadius: Self.ringSize / 2, hubRadius: hubSize / 2, labelRadius: labelRadius)
     }
@@ -293,8 +295,24 @@ struct RadialMenuView: View {
             }
 
             hubGlass
+            hubReadout
         }
         .frame(width: hubSize, height: hubSize)
+    }
+
+    /// The full name of the lit wedge, over the loupe, so a label that wrapped or truncated in its
+    /// wedge can still be read before release.
+    @ViewBuilder private var hubReadout: some View {
+        if let litIndex, let name = model.labels[litIndex] {
+            Text(name)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .shadow(color: .black.opacity(0.7), radius: 3, y: 1)
+                .frame(width: hubSize - 12)
+                .transition(.opacity)
+        }
     }
 
     /// The glass dressing over the loupe. Scales and fades with its own elastic spring, timed to
@@ -323,11 +341,12 @@ struct RadialMenuView: View {
             .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
             .scaleEffect(isSelected ? 1.06 : 1.0)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isSelected)
-            // Labels run along their spoke, so every wedge offers the same length; a long one loses
-            // its tail rather than crossing the rim, and its size never changes.
-            .lineLimit(1)
-            .frame(width: geometry.spokeLabelLength)
-            .rotationEffect(.degrees(geometry.spokeLabelRotationDegrees(wedge: index)))
+            // A long name wraps to a second line inside a fixed two-line slot, so one-line neighbors
+            // sit at the same anchor; past two lines it loses its tail. Size never changes.
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(width: geometry.labelBlockWidth(wedge: index, blockHeight: Self.labelBlockHeight),
+                   height: Self.labelBlockHeight)
             .offset(x: radius * sin(angle), y: -radius * cos(angle))
             .opacity(model.isVisible ? 1.0 : 0.0)
             .animation(model.isVisible ? bloom.delay(labelDelay + Double(index) * 0.014) : dismiss,
