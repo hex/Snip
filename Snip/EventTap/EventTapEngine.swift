@@ -24,9 +24,14 @@ final class EventTapEngine {
     /// The dead zone matches the ring's see-through hub, so the visible hole IS the cancel target.
     private let session = RadialSession(wedgeCount: 8, deadZoneRadius: 35, hysteresisDegrees: 6)
     /// Which input currently has the ring open, so mouse and key handling never interfere: a held
-    /// mouse button streams `.otherMouseDragged`; a held key streams `.mouseMoved`.
-    private enum OpenTrigger { case mouse, key }
+    /// mouse button streams `.otherMouseDragged`; a held key streams `.mouseMoved`; a latched ring
+    /// (opened by a trackpad tap, nothing held) streams `.mouseMoved` and waits for a click.
+    private enum OpenTrigger { case mouse, key, latched }
     private var openTrigger: OpenTrigger?
+    /// The commit click of a latched ring is consumed; its mouse-up must be consumed too, or the app
+    /// underneath sees an up without a down.
+    private var swallowNextLeftUp = false
+    private static let escapeKeyCode: Int64 = 53
     private var isOpen: Bool { openTrigger != nil }
     /// The binding that opened the ring, captured at open so drag/commit tracking and the watchdog
     /// stay on it even if the frontmost app (and with it the armed binding) changes mid-hold.
@@ -70,6 +75,8 @@ final class EventTapEngine {
             (1 << CGEventType.otherMouseDown.rawValue) |
             (1 << CGEventType.otherMouseUp.rawValue) |
             (1 << CGEventType.otherMouseDragged.rawValue) |
+            (1 << CGEventType.leftMouseDown.rawValue) |
+            (1 << CGEventType.leftMouseUp.rawValue) |
             (1 << CGEventType.keyDown.rawValue) |
             (1 << CGEventType.keyUp.rawValue) |
             (1 << CGEventType.mouseMoved.rawValue)
@@ -117,6 +124,23 @@ final class EventTapEngine {
     func setPaused(_ paused: Bool) {
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: !paused)
+    }
+
+    /// Opens a latched ring under the cursor, if the app in front is armed with the trackpad tap.
+    /// Called on main by the trackpad monitor; session state belongs to the tap thread, so the work
+    /// hops there. A ring that is already open (by any trigger) ignores the tap.
+    func openLatchedSession() {
+        guard let tapRunLoop else { return }
+        CFRunLoopPerformBlock(tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
+            guard let self, !self.isOpen, self.armedBinding == .fourFingerDoubleTap,
+                  let location = CGEvent(source: nil)?.location else { return }
+            self.anchor = location
+            self.selection = .none
+            self.openTrigger = .latched
+            self.heldBinding = .fourFingerDoubleTap
+            DispatchQueue.main.async { self.onBloom(self.anchor) }
+        }
+        CFRunLoopWakeUp(tapRunLoop)
     }
 
     func stop() {
@@ -228,9 +252,23 @@ final class EventTapEngine {
             commit()
             return nil
 
-        case .mouseMoved where openTrigger == .key:
+        case .mouseMoved where openTrigger == .key || openTrigger == .latched:
             updateSelection(at: event.location)
             return Unmanaged.passUnretained(event)   // never consume: swallowing this freezes the cursor
+
+        case .leftMouseDown where openTrigger == .latched:
+            swallowNextLeftUp = true
+            commit()
+            return nil   // the app underneath never sees the commit click
+
+        case .leftMouseUp where swallowNextLeftUp:
+            swallowNextLeftUp = false
+            return nil
+
+        case .keyDown where openTrigger == .latched
+            && event.getIntegerValueField(.keyboardEventKeycode) == Self.escapeKeyCode:
+            closeAndCancel()
+            return nil
 
         default:
             return Unmanaged.passUnretained(event)

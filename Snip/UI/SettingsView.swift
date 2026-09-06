@@ -20,17 +20,26 @@ struct TriggerSettingsView: View {
     @State private var shortcutMonitor: Any?
     @State private var startsAtLogin = SMAppService.mainApp.status == .enabled
 
-    /// The two ways to arm the trigger. A key or a mouse button can be held; only a mouse button can
-    /// be double-clicked (with its second press held).
+    /// The three ways to arm the trigger. A key or a mouse button can be held; only a mouse button
+    /// can be double-clicked (with its second press held); the trackpad tap opens a latched ring.
     private enum Gesture: String, CaseIterable, Identifiable {
         case hold = "Hold"
         case doubleClick = "Double-click"
+        case fourFingerTap = "Four-finger tap"
         var id: String { rawValue }
     }
 
     private var currentGesture: Gesture {
-        if case .doubleClickMouseButton = model.triggerConfig.binding { return .doubleClick }
-        return .hold
+        switch model.triggerConfig.binding {
+        case .doubleClickMouseButton: return .doubleClick
+        case .fourFingerDoubleTap: return .fourFingerTap
+        case .holdKey, .holdMouseButton: return .hold
+        }
+    }
+
+    /// The trackpad gesture needs the private contact-frame API; where it is missing, don't offer it.
+    private var availableGestures: [Gesture] {
+        Gesture.allCases.filter { $0 != .fourFingerTap || TrackpadMonitor.isSupported }
     }
 
     var body: some View {
@@ -103,7 +112,7 @@ struct TriggerSettingsView: View {
     /// edge. The signal appears only as that thin edge of light, never as a flat filled segment.
     private var gestureSegments: some View {
         HStack(spacing: 3) {
-            ForEach(Gesture.allCases) { gesture in
+            ForEach(availableGestures) { gesture in
                 let on = currentGesture == gesture
                 Text(gesture.rawValue)
                     .font(.system(size: 12, weight: .medium))
@@ -123,14 +132,20 @@ struct TriggerSettingsView: View {
         .animation(.easeOut(duration: 0.12), value: currentGesture)
     }
 
-    private var triggerControl: some View {
-        HStack(spacing: 10) {
-            Text(model.triggerConfig.label)
+    @ViewBuilder private var triggerControl: some View {
+        if currentGesture == .fourFingerTap {
+            Text("Double tap the trackpad with four fingers")
                 .font(.system(size: 12))
                 .foregroundStyle(HUD.textTertiary)
-            Button(isRecordingShortcut ? recordingPrompt : "Record") { startRecordingShortcut() }
-                .buttonStyle(MachinedKeyButtonStyle())
-                .disabled(isRecordingShortcut)
+        } else {
+            HStack(spacing: 10) {
+                Text(model.triggerConfig.label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(HUD.textTertiary)
+                Button(isRecordingShortcut ? recordingPrompt : "Record") { startRecordingShortcut() }
+                    .buttonStyle(MachinedKeyButtonStyle())
+                    .disabled(isRecordingShortcut)
+            }
         }
     }
 
@@ -160,6 +175,11 @@ struct TriggerSettingsView: View {
             return "Hold your trigger to open the ring under the cursor, drag to a wedge, and release to insert. Release in the middle to cancel. Record a keyboard shortcut, the middle button, or a side/thumb button."
         case .doubleClick:
             return "Double-click your mouse button and keep the second press held: the ring opens under the cursor. Drag to a wedge and release to insert; release in the middle to cancel."
+        case .fourFingerTap:
+            if TrackpadMonitor.isSupported {
+                return "Double tap the trackpad with four fingers: the ring opens under the cursor and stays open. Move to a wedge and click to insert. Press Escape to cancel."
+            }
+            return "This Mac cannot read trackpad contacts, so the four-finger double tap never opens the ring here. Pick Hold or Double-click."
         }
     }
 
@@ -168,19 +188,27 @@ struct TriggerSettingsView: View {
     private func setGesture(_ gesture: Gesture) {
         switch gesture {
         case .hold:
-            if case let .doubleClickMouseButton(n) = model.triggerConfig.binding {
+            switch model.triggerConfig.binding {
+            case .doubleClickMouseButton(let n):
                 model.triggerConfig.binding = .holdMouseButton(n)
                 model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: n)
+            case .fourFingerDoubleTap:
+                model.triggerConfig = TriggerConfig()   // the default: hold the middle button
+            case .holdKey, .holdMouseButton:
+                break
             }
         case .doubleClick:
             switch model.triggerConfig.binding {
             case .holdMouseButton(let n), .doubleClickMouseButton(let n):
                 model.triggerConfig.binding = .doubleClickMouseButton(n)
                 model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: n)
-            case .holdKey:
+            case .holdKey, .fourFingerDoubleTap:
                 model.triggerConfig.binding = .doubleClickMouseButton(2)
                 model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: 2)
             }
+        case .fourFingerTap:
+            model.triggerConfig.binding = .fourFingerDoubleTap
+            model.triggerConfig.label = TriggerConfig.fourFingerDoubleTapLabel
         }
     }
 
@@ -357,8 +385,8 @@ struct AppsSettingsView: View {
         switch (doubleClick, config.binding) {
         case (true, .holdMouseButton(let n)), (true, .doubleClickMouseButton(let n)):
             binding = .doubleClickMouseButton(n)
-        case (true, .holdKey):
-            binding = .doubleClickMouseButton(2)   // double-click can't bind a key; default to middle
+        case (true, .holdKey), (true, .fourFingerDoubleTap):
+            binding = .doubleClickMouseButton(2)   // double-click can't bind a key or a tap; default to middle
         case (false, .doubleClickMouseButton(let n)):
             binding = .holdMouseButton(n)
         case (false, _):
