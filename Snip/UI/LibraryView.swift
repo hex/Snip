@@ -120,10 +120,19 @@ struct LibraryView: View {
         return model.library.snippets.firstIndex { $0.id == selection }
     }
 
+    /// A snippet field binding by index, tolerant of the snippet vanishing: after a delete, SwiftUI
+    /// still reads the bound value once while the editor is torn down (the label field's end-editing
+    /// callback, for one), and a plain `$snippets[index]` traps there.
+    private func field(_ keyPath: WritableKeyPath<Snippet, String>, at index: Int) -> Binding<String> {
+        Binding(
+            get: { model.library.snippets.indices.contains(index) ? model.library.snippets[index][keyPath: keyPath] : "" },
+            set: { if model.library.snippets.indices.contains(index) { model.library.snippets[index][keyPath: keyPath] = $0 } })
+    }
+
     @ViewBuilder private func editor(for index: Int) -> some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 7) {
-                TextField("Label", text: $model.library.snippets[index].label)
+                TextField("Label", text: field(\.label, at: index))
                     .textFieldStyle(.plain)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(HUD.textPrimary)
@@ -137,7 +146,7 @@ struct LibraryView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 FieldLabel("TEXT")
-                TokenTextView(text: $model.library.snippets[index].body)
+                TokenTextView(text: field(\.body, at: index))
                     .frame(minHeight: 160, maxHeight: 320)
                     .background(RoundedRectangle(cornerRadius: 10).fill(HUD.field))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HUD.hairline, lineWidth: 1))
