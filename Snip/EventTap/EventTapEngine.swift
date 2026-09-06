@@ -126,18 +126,24 @@ final class EventTapEngine {
         CGEvent.tapEnable(tap: tap, enable: !paused)
     }
 
-    /// Opens a latched ring under the cursor, if the app in front is armed with the trackpad tap.
+    /// Is the trackpad tap live for the app in front? Off by the global switch, or suppressed there.
+    private var trackpadTapArmed: Bool {
+        frontmostLock.lock(); defer { frontmostLock.unlock() }
+        return routing.opensOnTrackpadTap(for: frontmostBundleID)
+    }
+
+    /// Opens a latched ring under the cursor, if the trackpad tap is live for the app in front.
     /// Called on main by the trackpad monitor; session state belongs to the tap thread, so the work
-    /// hops there. A ring that is already open (by any trigger) ignores the tap.
+    /// hops there. A ring that is already open (by any trigger) ignores the tap. Nothing is held, so
+    /// `heldBinding` stays nil and no watchdog is armed.
     func openLatchedSession() {
         guard let tapRunLoop else { return }
         CFRunLoopPerformBlock(tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
-            guard let self, !self.isOpen, self.armedBinding == .fourFingerDoubleTap,
+            guard let self, !self.isOpen, self.trackpadTapArmed,
                   let location = CGEvent(source: nil)?.location else { return }
             self.anchor = location
             self.selection = .none
             self.openTrigger = .latched
-            self.heldBinding = .fourFingerDoubleTap
             DispatchQueue.main.async { self.onBloom(self.anchor) }
         }
         CFRunLoopWakeUp(tapRunLoop)

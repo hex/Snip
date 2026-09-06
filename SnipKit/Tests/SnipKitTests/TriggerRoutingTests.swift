@@ -56,11 +56,23 @@ final class TriggerRoutingTests: XCTestCase {
         XCTAssertEqual(decoded, rule)
     }
 
-    /// The tap is routed like any binding: suppressed where a rule suppresses, global elsewhere.
-    func testFourFingerDoubleTapIsSuppressedByARule() {
-        let tap = TriggerConfig(binding: .fourFingerDoubleTap, label: TriggerConfig.fourFingerDoubleTapLabel)
-        let routing = TriggerRouting(global: tap, rules: ["company.thebrowser.Browser": .suppress])
-        XCTAssertNil(routing.config(for: "company.thebrowser.Browser"))
-        XCTAssertEqual(routing.config(for: "com.apple.finder")?.binding, .fourFingerDoubleTap)
+    // MARK: opensOnTrackpadTap(for:) — the tap follows the global switch and per-app suppression
+
+    func testTrackpadTapIsOffByDefault() {
+        let routing = TriggerRouting(global: global, rules: [:])
+        XCTAssertFalse(routing.opensOnTrackpadTap(for: "com.apple.finder"))
+    }
+
+    func testTrackpadTapIsSuppressedByARuleButStaysOnWithACustomTrigger() {
+        var tapOn = global
+        tapOn.trackpadDoubleTap = true
+        let middle = TriggerConfig(binding: .holdMouseButton(2), label: "Middle Button")
+        let routing = TriggerRouting(global: tapOn, rules: [
+            "company.thebrowser.Browser": .suppress,
+            "com.googlecode.iterm2": .trigger(middle),
+        ])
+        XCTAssertTrue(routing.opensOnTrackpadTap(for: "com.apple.finder"))
+        XCTAssertTrue(routing.opensOnTrackpadTap(for: "com.googlecode.iterm2"))
+        XCTAssertFalse(routing.opensOnTrackpadTap(for: "company.thebrowser.Browser"))
     }
 }

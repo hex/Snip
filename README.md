@@ -20,7 +20,7 @@
 ## Features
 
 - **Radial menu at the cursor** -- hold the trigger and a frosted ring blooms under the pointer; drag to a wedge and release to insert
-- **Four trigger gestures** -- hold the middle button, hold a side/thumb button or keyboard shortcut, double-click-and-hold a mouse button, or double-tap the trackpad with four fingers (the ring stays open; click a wedge to insert, Escape to cancel)
+- **Three trigger gestures, plus the trackpad** -- hold the middle button, hold a side/thumb button or keyboard shortcut, or double-click-and-hold a mouse button; on a trackpad, switch on the four-finger double tap as well (the ring stays open; click a wedge to insert, Escape to cancel)
 - **Inserts into any app** -- paste-and-restore into the frontmost app, putting your clipboard back afterwards
 - **Caret placement** -- put `$|` in a snippet and the cursor lands exactly there after insertion
 - **Live tokens** -- `{date}`, `{time}`, and `{clipboard}` expand at insert time; `{enter}` and `{tab}` send real keystrokes. Tokens are highlighted as you type in the editor

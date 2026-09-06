@@ -43,6 +43,13 @@ public struct TriggerRouting: Equatable {
         self.rules = rules
     }
 
+    /// Does a four-finger double tap open the ring in front of the given app? The switch is global
+    /// (a per-app custom trigger changes the button or key, not the trackpad), and a suppress rule
+    /// silences the tap like everything else.
+    public func opensOnTrackpadTap(for bundleID: String?) -> Bool {
+        global.trackpadDoubleTap && config(for: bundleID) != nil
+    }
+
     /// The config armed in front of the given app; nil where a rule suppresses the ring.
     public func config(for bundleID: String?) -> TriggerConfig? {
         guard let bundleID, let rule = rules[bundleID] else { return global }

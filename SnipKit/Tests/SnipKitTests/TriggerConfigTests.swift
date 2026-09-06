@@ -137,22 +137,20 @@ final class TriggerConfigTests: XCTestCase {
         XCTAssertEqual(config.label, "Middle Button")
     }
 
-    // MARK: fourFingerDoubleTap — never opened by a mouse or key event
+    // MARK: trackpadDoubleTap — a switch beside the binding, not a binding
 
-    func testFourFingerDoubleTapNeverOpensFromMouseOrKey() {
-        let binding = TriggerBinding.fourFingerDoubleTap
-        XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 2))
-        XCTAssertFalse(binding.keyOpens(code: 49, flags: []))
-        XCTAssertFalse(binding.isMouseButton(2))
-        XCTAssertFalse(binding.isKeyCode(49))
-        XCTAssertNil(binding.keyCode)
-        XCTAssertNil(binding.mouseButtonNumber)
-    }
-
-    func testFourFingerDoubleTapRoundTripsThroughJSON() throws {
-        let config = TriggerConfig(binding: .fourFingerDoubleTap, label: TriggerConfig.fourFingerDoubleTapLabel)
+    func testTrackpadSwitchRoundTripsThroughJSON() throws {
+        let config = TriggerConfig(binding: .holdMouseButton(2), label: "Middle Button", trackpadDoubleTap: true)
         let data = try JSONEncoder().encode(config)
         XCTAssertEqual(try JSONDecoder().decode(TriggerConfig.self, from: data), config)
-        XCTAssertEqual(config.label, "Four-Finger Double Tap")
+    }
+
+    /// A config stored before the switch existed (the shipped 2026.7.3 format) still decodes, with
+    /// the tap off, so an update never resets anyone's trigger.
+    func testConfigWithoutTrackpadKeyDecodesWithTapOff() throws {
+        let stored = #"{"label":"Middle Button","binding":{"doubleClickMouseButton":{"_0":2}}}"#
+        let config = try JSONDecoder().decode(TriggerConfig.self, from: Data(stored.utf8))
+        XCTAssertEqual(config, TriggerConfig(binding: .doubleClickMouseButton(2), label: "Middle Button"))
+        XCTAssertFalse(config.trackpadDoubleTap)
     }
 }

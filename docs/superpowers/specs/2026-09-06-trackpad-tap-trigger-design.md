@@ -144,3 +144,17 @@ they silence a button.
   insert; open, Escape; open, click on hub; tap in a suppressed app does nothing; tap
   while the ring is already open does nothing.
 - README gains the gesture in the trigger bullet.
+
+## Revision 2026-09-06 (after first build)
+
+Alex: the tap and the mouse/key trigger are not exclusive. Changes from the design above:
+
+- No `TriggerBinding.fourFingerDoubleTap`. `TriggerConfig` gains `trackpadDoubleTap: Bool`
+  (default off; a stored config without the key decodes as off, so an update never resets a
+  trigger).
+- `TriggerRouting.opensOnTrackpadTap(for:)` is `global.trackpadDoubleTap && config(for:) != nil`:
+  the switch is global, a per-app custom trigger keeps it, a suppress rule silences it.
+- The engine's latched open checks that predicate; `heldBinding` stays nil for a latched ring.
+- Settings: the Gesture segments stay Hold / Double-click; a "Four-finger double tap" switch row
+  sits under Trigger, shown only where `TrackpadMonitor.isSupported`. The footer appends a
+  sentence about the tap while the switch is on.
