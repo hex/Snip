@@ -67,18 +67,27 @@ public struct TokenResolver {
             if caretActive { caretInvalidated = true }
         }
 
-        var rest = Substring(body)
-        while let ch = rest.first {
-            if rest.hasPrefix("{date}") { appendText(formatted(dateStyle: .medium, timeStyle: .none)); rest = rest.dropFirst("{date}".count); continue }
-            if rest.hasPrefix("{time}") { appendText(formatted(dateStyle: .none, timeStyle: .short)); rest = rest.dropFirst("{time}".count); continue }
-            if rest.hasPrefix("{clipboard}") { appendText(clipboard() ?? ""); rest = rest.dropFirst("{clipboard}".count); continue }
-            if rest.hasPrefix("{enter}") { appendKey(.enter); rest = rest.dropFirst("{enter}".count); continue }
-            if rest.hasPrefix("{return}") { appendKey(.enter); rest = rest.dropFirst("{return}".count); continue }
-            if rest.hasPrefix("{tab}") { appendKey(.tab); rest = rest.dropFirst("{tab}".count); continue }
-            // Only the first $| is the caret marker; later ones fall through as literal text.
-            if !caretActive && rest.hasPrefix("$|") { caretActive = true; rest = rest.dropFirst(2); continue }
-            appendText(String(ch)); rest = rest.dropFirst()
+        // Literal text between matches is appended as one run; the scanner already guarantees a
+        // token is never re-scanned and that only the first $| is the caret.
+        var cursor = body.startIndex
+        for match in TokenScanner.matches(in: body) {
+            appendText(String(body[cursor..<match.range.lowerBound]))
+            let token = String(body[match.range])
+            switch match.kind {
+            case .value:
+                switch token {
+                case "{date}": appendText(formatted(dateStyle: .medium, timeStyle: .none))
+                case "{time}": appendText(formatted(dateStyle: .none, timeStyle: .short))
+                default: appendText(clipboard() ?? "")   // {clipboard}
+                }
+            case .key:
+                appendKey(token == "{tab}" ? .tab : .enter)   // {enter} and {return} both send Return
+            case .caret:
+                caretActive = true
+            }
+            cursor = match.range.upperBound
         }
+        appendText(String(body[cursor...]))
         flush()
 
         let caretOffsetFromEnd = (caretActive && !caretInvalidated) ? caretSuffixGraphemes : 0
