@@ -4,12 +4,15 @@ import CoreGraphics
 import Foundation
 
 /// How the ring is opened. A key chord and a mouse button are both "hold" gestures; a mouse button
-/// can also be armed by a double-click whose second press is then held. Modelling the three cases
-/// as one enum makes the illegal combination "double-click a keyboard key" unrepresentable.
+/// can also be armed by a double-click whose second press is then held. A four-finger double tap on
+/// the trackpad is the one gesture that cannot be held: it opens a latched ring instead.
+/// Modelling the cases as one enum makes the illegal combination "double-click a keyboard key"
+/// unrepresentable.
 public enum TriggerBinding: Codable, Equatable {
     case holdKey(code: Int, modifierRawValue: UInt64)
     case holdMouseButton(Int)
     case doubleClickMouseButton(Int)
+    case fourFingerDoubleTap
 
     /// Does a mouse-button press open the ring? A hold opens on any press of its button; a
     /// double-click opens only once the window server reports the click is the 2nd (or later) in a
@@ -20,7 +23,7 @@ public enum TriggerBinding: Codable, Equatable {
             return button == Int64(n)
         case .doubleClickMouseButton(let n):
             return button == Int64(n) && clickState >= 2
-        case .holdKey:
+        case .holdKey, .fourFingerDoubleTap:
             return false
         }
     }
@@ -61,7 +64,7 @@ public enum TriggerBinding: Codable, Equatable {
     public var mouseButtonNumber: Int? {
         switch self {
         case .holdMouseButton(let n), .doubleClickMouseButton(let n): return n
-        case .holdKey: return nil
+        case .holdKey, .fourFingerDoubleTap: return nil
         }
     }
 }
@@ -71,6 +74,9 @@ public enum TriggerBinding: Codable, Equatable {
 public struct TriggerConfig: Codable, Equatable {
     public var binding: TriggerBinding
     public var label: String
+
+    /// Display label for the trackpad gesture; it has no key or button to derive a label from.
+    public static let fourFingerDoubleTapLabel = "Four-Finger Double Tap"
 
     public init(binding: TriggerBinding = .holdMouseButton(2), label: String = "Middle Button") {
         self.binding = binding

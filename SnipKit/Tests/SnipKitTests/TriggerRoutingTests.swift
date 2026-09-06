@@ -55,4 +55,12 @@ final class TriggerRoutingTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
         XCTAssertEqual(decoded, rule)
     }
+
+    /// The tap is routed like any binding: suppressed where a rule suppresses, global elsewhere.
+    func testFourFingerDoubleTapIsSuppressedByARule() {
+        let tap = TriggerConfig(binding: .fourFingerDoubleTap, label: TriggerConfig.fourFingerDoubleTapLabel)
+        let routing = TriggerRouting(global: tap, rules: ["company.thebrowser.Browser": .suppress])
+        XCTAssertNil(routing.config(for: "company.thebrowser.Browser"))
+        XCTAssertEqual(routing.config(for: "com.apple.finder")?.binding, .fourFingerDoubleTap)
+    }
 }

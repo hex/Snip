@@ -136,4 +136,23 @@ final class TriggerConfigTests: XCTestCase {
         XCTAssertEqual(config.binding, .holdMouseButton(2))
         XCTAssertEqual(config.label, "Middle Button")
     }
+
+    // MARK: fourFingerDoubleTap — never opened by a mouse or key event
+
+    func testFourFingerDoubleTapNeverOpensFromMouseOrKey() {
+        let binding = TriggerBinding.fourFingerDoubleTap
+        XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 2))
+        XCTAssertFalse(binding.keyOpens(code: 49, flags: []))
+        XCTAssertFalse(binding.isMouseButton(2))
+        XCTAssertFalse(binding.isKeyCode(49))
+        XCTAssertNil(binding.keyCode)
+        XCTAssertNil(binding.mouseButtonNumber)
+    }
+
+    func testFourFingerDoubleTapRoundTripsThroughJSON() throws {
+        let config = TriggerConfig(binding: .fourFingerDoubleTap, label: TriggerConfig.fourFingerDoubleTapLabel)
+        let data = try JSONEncoder().encode(config)
+        XCTAssertEqual(try JSONDecoder().decode(TriggerConfig.self, from: data), config)
+        XCTAssertEqual(config.label, "Four-Finger Double Tap")
+    }
 }
