@@ -1,5 +1,5 @@
-// ABOUTME: Tests for the horizontal room a wedge label has inside its wedge.
-// ABOUTME: Expected values are hand-computed from chord and annulus geometry, not from the code.
+// ABOUTME: Tests for wedge label placement: length along the spoke and the upright rotation per wedge.
+// ABOUTME: Expected values are hand-computed from the annulus geometry, not from the code.
 import XCTest
 @testable import SnipKit
 
@@ -7,27 +7,29 @@ final class RadialGeometryTests: XCTestCase {
     // Overlay ring: outer radius 118, hub radius 35.4, labels at 80.
     private let ring = RadialGeometry(outerRadius: 118, hubRadius: 35.4, labelRadius: 80)
 
-    /// The north wedge is bounded by spokes at ±22.5°; the horizontal line through the label point
-    /// (0, −80) meets each spoke at x = 80·tan(22.5°) = 33.1, so the width is 66.3.
-    func testNorthLabelWidthSpansSpokeToSpoke() {
-        XCTAssertEqual(ring.labelWidth(wedge: 0), 66.3, accuracy: 0.5)
+    // MARK: - Labels along the spoke
+
+    /// Text runs hub-to-rim, centered on the label point, so its length is twice the shorter of
+    /// (label − hub) = 44.6 and (rim − label) = 38.
+    func testSpokeLabelLengthIsTwiceTheShorterRadialRun() {
+        XCTAssertEqual(ring.spokeLabelLength, 76, accuracy: 0.01)
     }
 
-    /// East: the line runs radially from the hub edge (35.4) to the rim (118). Text is centered on
-    /// the label point (80), so the usable width is twice the shorter side: 2·(118−80) = 76.
-    func testEastLabelWidthIsTwiceTheShorterRadialRun() {
-        XCTAssertEqual(ring.labelWidth(wedge: 2), 76, accuracy: 0.5)
+    /// East reads left-to-right unrotated; north is turned a quarter turn counter-clockwise so it
+    /// reads upward along the spoke.
+    func testRightHalfLabelsRotateToTheirSpoke() {
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 2), 0, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 0), -90, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 1), -45, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 3), 45, accuracy: 0.01)
     }
 
-    func testSouthAndWestMirrorNorthAndEast() {
-        XCTAssertEqual(ring.labelWidth(wedge: 4), ring.labelWidth(wedge: 0), accuracy: 0.01)
-        XCTAssertEqual(ring.labelWidth(wedge: 6), ring.labelWidth(wedge: 2), accuracy: 0.01)
-    }
-
-    /// North-east: label at (56.6, −56.6). Leftward the 22.5° spoke is hit at x = 56.6·tan(22.5°) =
-    /// 23.4, a run of 33.2; rightward the rim at x = √(118²−56.6²) = 103.5 is a run of 46.9.
-    /// Symmetric width = 2·33.2 = 66.4.
-    func testDiagonalLabelWidthIsBoundedByTheNearerSpoke() {
-        XCTAssertEqual(ring.labelWidth(wedge: 1), 66.4, accuracy: 0.5)
+    /// Wedges on the left half would read upside-down, so they take the same slope flipped by a
+    /// half turn: west reads horizontally like east, south-west reads like north-east.
+    func testLeftHalfLabelsFlipToStayUpright() {
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 6), 0, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 5), -45, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 7), 45, accuracy: 0.01)
+        XCTAssertEqual(ring.spokeLabelRotationDegrees(wedge: 4), -90, accuracy: 0.01)
     }
 }

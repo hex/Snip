@@ -295,8 +295,8 @@ private struct RingBoard: View {
                     .scaleEffect(isSelected ? 1.06 : 1.0)
                     .animation(.easeOut(duration: 0.12), value: isSelected)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(width: geometry.labelWidth(wedge: index))
+                    .frame(width: geometry.spokeLabelLength)
+                    .rotationEffect(.degrees(geometry.spokeLabelRotationDegrees(wedge: index)))
             }
         }
         .contentShape(Circle())

@@ -323,10 +323,11 @@ struct RadialMenuView: View {
             .shadow(color: HUD.signal.opacity(isSelected ? 0.55 : 0), radius: 8)
             .scaleEffect(isSelected ? 1.06 : 1.0)
             .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isSelected)
-            // A long label shrinks a little, then loses its tail, rather than crossing a spoke.
+            // Labels run along their spoke, so every wedge offers the same length; a long one loses
+            // its tail rather than crossing the rim, and its size never changes.
             .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .frame(width: geometry.labelWidth(wedge: index))
+            .frame(width: geometry.spokeLabelLength)
+            .rotationEffect(.degrees(geometry.spokeLabelRotationDegrees(wedge: index)))
             .offset(x: radius * sin(angle), y: -radius * cos(angle))
             .opacity(model.isVisible ? 1.0 : 0.0)
             .animation(model.isVisible ? bloom.delay(labelDelay + Double(index) * 0.014) : dismiss,
