@@ -30,6 +30,7 @@
 - **Per-app rules** -- suppress the trigger in apps that need the button (e.g. Blender's orbit), or open the ring on a different trigger in a specific app
 - **Follows your accent** -- the entire UI keys off the system accent color
 - **Start at login** -- optional login item, toggled in Settings
+- **Menu-bar agent, Dock when you need it** -- no Dock icon while idle; opening Settings shows one, and launching Snip again brings the window forward
 - **Auto-update** -- checks for updates via Sparkle, with one-click install from GitHub Releases
 
 ## Install

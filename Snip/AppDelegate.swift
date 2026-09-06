@@ -172,9 +172,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mainWindow = window
         }
         model.mainTab = tab
+        // While the window is open Snip behaves like a regular app: a Dock icon, and a window that
+        // can become key. It drops back to a menu-bar agent when the window closes.
+        NSApp.setActivationPolicy(.regular)
         // Unlike the overlay, this window is meant to take focus.
         NSApp.activate(ignoringOtherApps: true)
         mainWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Launching Snip again, or clicking its Dock icon, brings the settings window forward.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openSettings()
+        return false
     }
 
     /// The tap's event mask and trigger rules are fixed at creation, so a config change rebuilds it.
@@ -236,6 +245,7 @@ extension AppDelegate: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard notification.object as? NSWindow === mainWindow else { return }
         engine?.setPaused(false)
+        NSApp.setActivationPolicy(.accessory)
     }
 }
 
