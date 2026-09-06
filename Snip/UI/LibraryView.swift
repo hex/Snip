@@ -137,12 +137,7 @@ struct LibraryView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 FieldLabel("TEXT")
-                TextEditor(text: $model.library.snippets[index].body)
-                    .scrollContentBackground(.hidden)
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(HUD.textPrimary)
-                    .tint(HUD.signal)
-                    .padding(10)
+                TokenTextView(text: $model.library.snippets[index].body)
                     .frame(minHeight: 160, maxHeight: 320)
                     .background(RoundedRectangle(cornerRadius: 10).fill(HUD.field))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HUD.hairline, lineWidth: 1))

@@ -23,7 +23,7 @@
 - **Three trigger gestures** -- hold the middle button, hold a side/thumb button or keyboard shortcut, or double-click-and-hold a mouse button
 - **Inserts into any app** -- paste-and-restore into the frontmost app, putting your clipboard back afterwards
 - **Caret placement** -- put `$|` in a snippet and the cursor lands exactly there after insertion
-- **Live tokens** -- `{date}`, `{time}`, and `{clipboard}` expand at insert time
+- **Live tokens** -- `{date}`, `{time}`, and `{clipboard}` expand at insert time; `{enter}` and `{tab}` send real keystrokes. Tokens are highlighted as you type in the editor
 - **Magnifying hub** -- the ring's center is a live loupe that magnifies whatever is behind the overlay
 - **Works over fullscreen apps** -- the ring floats above native-fullscreen windows
 - **Ring editor** -- arrange snippets on a visual dial in the library; drag positions to swap them
