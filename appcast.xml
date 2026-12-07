@@ -6,6 +6,17 @@
         <description>Snip radial snippet menu updates</description>
         <language>en</language>
         <item>
+            <title>Version 2026.12.0</title>
+            <pubDate>Mon, 07 Dec 2026 17:30:37 +0000</pubDate>
+            <sparkle:version>2026120700</sparkle:version>
+            <sparkle:shortVersionString>2026.12.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/hex/Snip/releases/download/v2026.12.0/Snip-2026.12.0.zip"
+                       length="2462407"
+                       type="application/octet-stream"
+                       sparkle:edSignature="ivxmmQCbSveJZbhfDujgbCJpn6N0c7amvL1pAmrg1DC/tK5LTLLVkHtXetenSNhRsk5cp9QK+xPW64N2oJvHCw==" />
+        </item>
+        <item>
             <title>Version 2026.9.1</title>
             <pubDate>Sun, 06 Sep 2026 11:45:10 +0000</pubDate>
             <sparkle:version>2026090601</sparkle:version>
