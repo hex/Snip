@@ -46,7 +46,12 @@ enum TriggerCapture {
         return symbols
     }
 
+    /// Virtual key codes of F1 through F20, in order.
+    static let functionKeyCodes: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109,
+                                             103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+
     static func keyLabel(for keyCode: UInt16, characters: String?) -> String {
+        if let index = functionKeyCodes.firstIndex(of: keyCode) { return "F\(index + 1)" }
         switch keyCode {
         case 49: return "Space"
         case 36: return "Return"
@@ -57,7 +62,12 @@ enum TriggerCapture {
         case 124: return "→"
         case 125: return "↓"
         case 126: return "↑"
-        default: return characters?.uppercased() ?? "Key \(keyCode)"
+        default:
+            // AppKit reports other non-printing keys (Home, Page Up, Help) as private-use
+            // characters in U+F700...U+F8FF, which render as nothing.
+            guard let characters, let scalar = characters.unicodeScalars.first,
+                  !(0xF700...0xF8FF).contains(scalar.value) else { return "Key \(keyCode)" }
+            return characters.uppercased()
         }
     }
 
