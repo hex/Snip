@@ -20,7 +20,7 @@
 ## Features
 
 - **Radial menu at the cursor** -- hold the trigger and a frosted ring blooms under the pointer; drag to a wedge and release to insert
-- **Three trigger gestures, plus the trackpad** -- hold the middle button, hold a side/thumb button or keyboard shortcut, or double-click-and-hold a mouse button; on a trackpad, switch on the four-finger double tap as well (the ring stays open; click a wedge to insert, Escape to cancel)
+- **Three trigger gestures, plus the trackpad** -- hold the middle button, a side/thumb button or a keyboard shortcut; double-click-and-hold a mouse button; or click a key or button once to open the ring and again to insert; on a trackpad, switch on the four-finger double tap as well (the ring stays open; click a wedge to insert, Escape to cancel)
 - **Inserts into any app** -- paste-and-restore into the frontmost app, putting your clipboard back afterwards
 - **Caret placement** -- put `$|` in a snippet and the cursor lands exactly there after insertion
 - **Live tokens** -- `{date}`, `{time}`, and `{clipboard}` expand at insert time; `{enter}` and `{tab}` send real keystrokes. Tokens are highlighted as you type in the editor
@@ -66,7 +66,7 @@ xcodebuild -project Snip.xcodeproj -scheme Snip -configuration Debug build
 
 ## Usage
 
-Snip lives in the menu bar. Set a trigger in Settings (default: hold the middle mouse button). Hold it anywhere, in any app: the ring opens under your cursor. Drag toward a wedge to light it up, release to insert that snippet at the cursor. Release in the middle to cancel.
+Snip lives in the menu bar. Set a trigger in Settings (default: hold the middle mouse button). Hold it anywhere, in any app: the ring opens under your cursor. Drag toward a wedge to light it up, release to insert that snippet at the cursor. Release in the middle to cancel. With the Click gesture you press the trigger once instead of holding it, and the ring stays open: move to a wedge and press the trigger again, or click, to insert. Press it again in the middle, or press Escape, to cancel.
 
 Open **Settings** from the menu bar icon to manage everything: edit snippet text, assign snippets to ring positions on the dial and drag positions to rearrange, choose your trigger gesture, and set per-app rules (suppress the trigger where it collides, or use a different trigger in that app).
 
@@ -84,7 +84,7 @@ Everything stays on your Mac: snippets are stored locally as JSON in `~/Library/
 ```
 CGEventTap (trigger gesture)
     |
-EventTapEngine -- arm, detect hold/double-click, suppress per-app
+EventTapEngine -- arm, detect hold/double-click/click, suppress per-app
     |
 OverlayPanelController -- borderless non-activating panel, radial ring + loupe hub
     |
