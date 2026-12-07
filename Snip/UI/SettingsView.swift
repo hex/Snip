@@ -103,7 +103,7 @@ struct TriggerSettingsView: View {
     /// edge. The signal appears only as that thin edge of light, never as a flat filled segment.
     private var gestureSegments: some View {
         HStack(spacing: 3) {
-            ForEach([TriggerGesture.hold, .doubleClick], id: \.self) { gesture in
+            ForEach(TriggerGesture.allCases, id: \.self) { gesture in
                 let on = currentGesture == gesture
                 Text(gesture.title)
                     .font(.system(size: 12, weight: .medium))
@@ -128,9 +128,11 @@ struct TriggerSettingsView: View {
             Text(model.triggerConfig.label)
                 .font(.system(size: 12))
                 .foregroundStyle(HUD.textTertiary)
-            Button(isRecordingShortcut ? recordingPrompt : "Record") { startRecordingShortcut() }
-                .buttonStyle(MachinedKeyButtonStyle())
-                .disabled(isRecordingShortcut)
+            Button(isRecordingShortcut ? TriggerCapture.recordingPrompt(for: currentGesture) : "Record") {
+                startRecordingShortcut()
+            }
+            .buttonStyle(MachinedKeyButtonStyle())
+            .disabled(isRecordingShortcut)
         }
     }
 
@@ -150,10 +152,6 @@ struct TriggerSettingsView: View {
         startsAtLogin = SMAppService.mainApp.status == .enabled
     }
 
-    private var recordingPrompt: String {
-        currentGesture == .doubleClick ? "Click a mouse button…" : "Press a key or mouse button…"
-    }
-
     private var footerText: String {
         let gesture: String
         switch currentGesture {
@@ -162,7 +160,7 @@ struct TriggerSettingsView: View {
         case .doubleClick:
             gesture = "Double-click your mouse button and keep the second press held: the ring opens under the cursor. Drag to a wedge and release to insert; release in the middle to cancel."
         case .click:
-            gesture = "Press your trigger once and the ring opens under the cursor and stays open. Move to a wedge and press the trigger again, or click, to insert. Press it in the middle, or press Escape, to cancel. Record a keyboard shortcut, the middle button, or a side/thumb button."
+            gesture = "Press your trigger once and the ring opens under the cursor and stays open. Move to a wedge and press the trigger again, or click, to insert. Press it again in the middle, or press Escape, to cancel. Record a keyboard shortcut, the middle button, or a side/thumb button."
         }
         guard model.triggerConfig.trackpadDoubleTap else { return gesture }
         return gesture + " With the trackpad switch on, a four-finger double tap also opens the ring, and it stays open: move to a wedge and click to insert, or press Escape to cancel."
@@ -176,10 +174,7 @@ struct TriggerSettingsView: View {
     private func startRecordingShortcut() {
         isRecordingShortcut = true
         onRecordingChange(true)   // pause the tap so the pressed input reaches this monitor
-        // Double-click can only bind a mouse button; hold can bind a key or a mouse button.
-        let mask: NSEvent.EventTypeMask = currentGesture == .doubleClick
-            ? [.otherMouseDown]
-            : [.keyDown, .otherMouseDown]
+        let mask = TriggerCapture.recordingMask(for: currentGesture)
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { event in
             recordTrigger(from: event)
             return nil   // swallow the captured input so it doesn't act on the window
@@ -196,16 +191,10 @@ struct TriggerSettingsView: View {
 
     private func recordTrigger(from event: NSEvent) {
         cancelRecording()
-        guard !TriggerCapture.isEscape(event) else { return }
-
-        if currentGesture == .doubleClick {
-            guard event.type == .otherMouseDown else { return }   // the mask should exclude keys anyway
-            model.triggerConfig.binding = .doubleClickMouseButton(event.buttonNumber)
-            model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: event.buttonNumber)
-        } else if let captured = TriggerCapture.holdBinding(from: event) {
-            model.triggerConfig.binding = captured.binding
-            model.triggerConfig.label = captured.label
-        }
+        guard !TriggerCapture.isEscape(event),
+              let captured = TriggerCapture.binding(from: event, as: currentGesture) else { return }
+        model.triggerConfig.binding = captured.binding
+        model.triggerConfig.label = captured.label
     }
 }
 
@@ -269,7 +258,7 @@ struct AppsSettingsView: View {
                 .foregroundStyle(HUD.textPrimary)
             Spacer()
             if recordingBundleID == rule.bundleID {
-                Text(isDoubleClick(rule) ? "Click a mouse button…" : "Press a key or mouse button…")
+                Text(TriggerCapture.recordingPrompt(for: recordingGesture(rule.bundleID)))
                     .font(.system(size: 12))
                     .foregroundStyle(HUD.textTertiary)
             } else if case let .trigger(config) = rule.behavior {
@@ -318,17 +307,10 @@ struct AppsSettingsView: View {
         }
     }
 
-    /// A custom trigger opens on a double-click-and-hold only when its binding is the double-click case.
-    private func isDoubleClick(_ rule: AppRule) -> Bool {
-        if case .trigger(let config) = rule.behavior,
-           case .doubleClickMouseButton = config.binding { return true }
-        return false
-    }
-
     /// The gesture of one app's custom trigger (mirrors the global pane).
     private func gestureMenu(for config: TriggerConfig, of bundleID: String) -> some View {
         Menu {
-            ForEach([TriggerGesture.hold, .doubleClick], id: \.self) { gesture in
+            ForEach(TriggerGesture.allCases, id: \.self) { gesture in
                 Button(gesture.title) { setGesture(gesture, for: bundleID) }
             }
         } label: {
@@ -355,18 +337,19 @@ struct AppsSettingsView: View {
         cancelRecording()   // a recording armed on another row would otherwise leak its monitor
         recordingBundleID = bundleID
         onRecordingChange(true)   // pause the tap so the pressed input reaches this monitor
-        // Double-click can only bind a mouse button; hold can bind a key or a mouse button.
-        let mask: NSEvent.EventTypeMask = doubleClickPending(bundleID) ? [.otherMouseDown] : [.keyDown, .otherMouseDown]
+        let mask = TriggerCapture.recordingMask(for: recordingGesture(bundleID))
         recordMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { event in
             record(event)
             return nil   // swallow the captured input so it doesn't act on the window
         }
     }
 
-    /// Whether the rule being recorded is in double-click mode (its binding is a double-click case).
-    private func doubleClickPending(_ bundleID: String) -> Bool {
-        guard let rule = model.appRules.first(where: { $0.bundleID == bundleID }) else { return false }
-        return isDoubleClick(rule)
+    /// The gesture a recording on this rule captures for: its custom trigger's, or hold for a rule
+    /// that suppresses the trigger.
+    private func recordingGesture(_ bundleID: String) -> TriggerGesture {
+        guard let rule = model.appRules.first(where: { $0.bundleID == bundleID }),
+              case let .trigger(config) = rule.behavior else { return .hold }
+        return config.binding.gesture
     }
 
     /// Removes the monitor and resumes the tap without recording anything (abandoned recording).
@@ -381,17 +364,11 @@ struct AppsSettingsView: View {
 
     private func record(_ event: NSEvent) {
         guard let bundleID = recordingBundleID else { return }
-        let doubleClick = doubleClickPending(bundleID)
+        let gesture = recordingGesture(bundleID)
         cancelRecording()
-        guard !TriggerCapture.isEscape(event) else { return }
-        if doubleClick {
-            guard event.type == .otherMouseDown else { return }   // the mask should exclude keys anyway
-            let n = event.buttonNumber
-            setBehavior(.trigger(TriggerConfig(binding: .doubleClickMouseButton(n),
-                                               label: TriggerCapture.mouseButtonLabel(for: n))), for: bundleID)
-        } else if let captured = TriggerCapture.holdBinding(from: event) {
-            setBehavior(.trigger(TriggerConfig(binding: captured.binding, label: captured.label)), for: bundleID)
-        }
+        guard !TriggerCapture.isEscape(event),
+              let captured = TriggerCapture.binding(from: event, as: gesture) else { return }
+        setBehavior(.trigger(TriggerConfig(binding: captured.binding, label: captured.label)), for: bundleID)
     }
 
     private var addMenu: some View {

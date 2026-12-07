@@ -1,5 +1,5 @@
-// ABOUTME: Converts a captured NSEvent (key chord or mouse-button press) into a TriggerBinding plus
-// ABOUTME: its human label. Shared by the global trigger recorder and the per-app rule recorder.
+// ABOUTME: Converts a captured NSEvent (key chord or mouse-button press) into a TriggerBinding for a
+// ABOUTME: gesture plus its human label. Shared by the global trigger recorder and the per-app recorder.
 import AppKit
 import CoreGraphics
 import SnipKit
@@ -13,21 +13,38 @@ enum TriggerCapture {
         event.type == .keyDown && event.keyCode == Self.escapeKeyCode
     }
 
-    /// The hold binding and label for a captured press: a key chord or a mouse button.
-    static func holdBinding(from event: NSEvent) -> (binding: TriggerBinding, label: String)? {
+    /// The presses a recorder accepts: double-click can only bind a mouse button; hold and click can
+    /// bind a key chord or a mouse button.
+    static func recordingMask(for gesture: TriggerGesture) -> NSEvent.EventTypeMask {
+        switch gesture {
+        case .doubleClick: return [.otherMouseDown]
+        case .hold, .click: return [.keyDown, .otherMouseDown]
+        }
+    }
+
+    static func recordingPrompt(for gesture: TriggerGesture) -> String {
+        recordingMask(for: gesture).contains(.keyDown) ? "Press a key or mouse button…" : "Click a mouse button…"
+    }
+
+    /// The binding and label for a captured press under a gesture: a key chord or a mouse button. Nil
+    /// for a press the gesture can't bind.
+    static func binding(from event: NSEvent, as gesture: TriggerGesture) -> (binding: TriggerBinding, label: String)? {
+        guard recordingMask(for: gesture).contains(NSEvent.EventTypeMask(type: event.type)) else { return nil }
+        let held: TriggerBinding
+        let label: String
         switch event.type {
         case .keyDown:
             let modifiers = cgEventFlags(from: event.modifierFlags)
-            let binding = TriggerBinding.holdKey(code: Int(event.keyCode),
-                                                 modifierRawValue: modifiers.rawValue)
-            let label = modifierSymbols(for: modifiers)
+            held = .holdKey(code: Int(event.keyCode), modifierRawValue: modifiers.rawValue)
+            label = modifierSymbols(for: modifiers)
                 + keyLabel(for: event.keyCode, characters: event.charactersIgnoringModifiers)
-            return (binding, label)
         case .otherMouseDown:
-            return (.holdMouseButton(event.buttonNumber), mouseButtonLabel(for: event.buttonNumber))
+            held = .holdMouseButton(event.buttonNumber)
+            label = mouseButtonLabel(for: event.buttonNumber)
         default:
             return nil
         }
+        return (held.changingGesture(to: gesture), label)
     }
 
     /// The config under another gesture. A key keeps its label; a mouse button is relabelled from its
