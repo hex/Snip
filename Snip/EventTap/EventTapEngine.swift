@@ -1,5 +1,5 @@
-// ABOUTME: Owns the global CGEventTap that detects the trigger armed for the app in front (held key,
-// ABOUTME: held mouse button, or double-click-and-hold) and streams the drag. Runs off-main.
+// ABOUTME: Owns the global CGEventTap that detects the trigger armed for the app in front (held key or
+// ABOUTME: mouse button, double-click-and-hold, or click toggle) and streams the drag. Runs off-main.
 import AppKit
 import SnipKit
 
@@ -25,16 +25,24 @@ final class EventTapEngine {
     private let session = RadialSession(wedgeCount: 8, deadZoneRadius: 35, hysteresisDegrees: 6)
     /// Which input currently has the ring open, so mouse and key handling never interfere: a held
     /// mouse button streams `.otherMouseDragged`; a held key streams `.mouseMoved`; a latched ring
-    /// (opened by a trackpad tap, nothing held) streams `.mouseMoved` and waits for a click.
+    /// (opened by a click trigger or a trackpad tap, nothing held) streams `.mouseMoved` and waits
+    /// for a second press of the click trigger, a left click, or Escape.
     private enum OpenTrigger { case mouse, key, latched }
     private var openTrigger: OpenTrigger?
-    /// The commit click of a latched ring is consumed; its mouse-up must be consumed too, or the app
-    /// underneath sees an up without a down.
-    private var swallowNextLeftUp = false
+    /// The release of a press Snip consumed. It must be consumed too, or the app underneath sees an up
+    /// without a down. It can arrive after the ring has closed, so only its own up clears it. One
+    /// slot: a second consumed press before the first one's release lets the first one's up through.
+    private enum Release: Equatable {
+        case leftMouse
+        case otherMouse(button: Int64)
+        case key(code: Int64)
+    }
+    private var pendingRelease: Release?
     private var isOpen: Bool { openTrigger != nil }
     /// The binding that opened the ring, captured at open so drag/commit tracking and the watchdog
-    /// stay on it even if the frontmost app (and with it the armed binding) changes mid-hold.
-    private var heldBinding: TriggerBinding?
+    /// stay on it even if the frontmost app (and with it the armed binding) changes mid-session. Nil
+    /// for a ring the trackpad tap opened.
+    private var openingBinding: TriggerBinding?
     private var anchor = CGPoint.zero
     private var selection: RadialSelection = .none
     /// If the tap dies mid-hold we never see mouseUp, and the ring would hang on screen forever.
@@ -142,7 +150,7 @@ final class EventTapEngine {
         CFRunLoopPerformBlock(tapRunLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
             guard let self, !self.isOpen, self.trackpadTapArmed,
                   let location = CGEvent(source: nil)?.location else { return }
-            self.beginSession(at: location, trigger: .latched, binding: nil)
+            self.beginSession(at: location, trigger: .latched, binding: nil, swallowing: nil)
         }
         CFRunLoopWakeUp(tapRunLoop)
     }
@@ -222,38 +230,85 @@ final class EventTapEngine {
 
         switch type {
         // A bound mouse button opens the ring. A double-click binding waits for the 2nd press
-        // (clickState >= 2), so the first single click still reaches the app underneath.
+        // (clickState >= 2), so the first single click still reaches the app underneath. A click
+        // binding opens a latched ring that stays open after the button is let go.
         case .otherMouseDown where openTrigger == nil
             && armed?.mouseDownOpens(button: event.getIntegerValueField(.mouseEventButtonNumber),
                                      clickState: event.getIntegerValueField(.mouseEventClickState)) == true:
             guard let armed else { return Unmanaged.passUnretained(event) }
-            beginSession(at: event.location, trigger: .mouse, binding: armed)
+            if armed.gesture == .click {
+                beginSession(at: event.location, trigger: .latched, binding: armed,
+                             swallowing: .otherMouse(button: event.getIntegerValueField(.mouseEventButtonNumber)))
+            } else {
+                beginSession(at: event.location, trigger: .mouse, binding: armed, swallowing: nil)
+            }
             return nil   // consume: the app underneath never sees the opening press
 
+        // The second press of the button that opened a click ring inserts.
+        case .otherMouseDown where openTrigger == .latched
+            && openingBinding?.isMouseButton(event.getIntegerValueField(.mouseEventButtonNumber)) == true:
+            pendingRelease = .otherMouse(button: event.getIntegerValueField(.mouseEventButtonNumber))
+            commit()
+            return nil
+
         case .otherMouseDragged where openTrigger == .mouse
-            && heldBinding?.isMouseButton(event.getIntegerValueField(.mouseEventButtonNumber)) == true:
+            && openingBinding?.isMouseButton(event.getIntegerValueField(.mouseEventButtonNumber)) == true:
             updateSelection(at: event.location)
             return nil
 
+        // A click button held down drags, not moves; the app never saw its down, so it gets no drag.
+        case .otherMouseDragged
+            where pendingRelease == .otherMouse(button: event.getIntegerValueField(.mouseEventButtonNumber)):
+            if openTrigger == .latched { updateSelection(at: event.location) }
+            return nil
+
         case .otherMouseUp where openTrigger == .mouse
-            && heldBinding?.isMouseButton(event.getIntegerValueField(.mouseEventButtonNumber)) == true:
+            && openingBinding?.isMouseButton(event.getIntegerValueField(.mouseEventButtonNumber)) == true:
             commit()
+            return nil
+
+        case .otherMouseUp
+            where pendingRelease == .otherMouse(button: event.getIntegerValueField(.mouseEventButtonNumber)):
+            pendingRelease = nil
             return nil
 
         case .keyDown where openTrigger == nil
             && armed?.keyOpens(code: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) == true
             && event.getIntegerValueField(.keyboardEventAutorepeat) == 0:
             guard let armed else { return Unmanaged.passUnretained(event) }
-            beginSession(at: event.location, trigger: .key, binding: armed)
+            if armed.gesture == .click {
+                beginSession(at: event.location, trigger: .latched, binding: armed,
+                             swallowing: .key(code: event.getIntegerValueField(.keyboardEventKeycode)))
+            } else {
+                beginSession(at: event.location, trigger: .key, binding: armed, swallowing: nil)
+            }
             return nil   // consume so the key doesn't type
 
         case .keyDown where openTrigger == .key
-            && heldBinding?.isKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == true:
+            && openingBinding?.isKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == true:
             return nil   // swallow autorepeats of the held key, even if the modifier was let go first
 
-        case .keyUp where openTrigger == .key
-            && heldBinding?.isKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == true:
+        // The second press of the key that opened a click ring inserts, whatever modifiers are down.
+        case .keyDown where openTrigger == .latched
+            && openingBinding?.isKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == true
+            && event.getIntegerValueField(.keyboardEventAutorepeat) == 0:
+            pendingRelease = .key(code: event.getIntegerValueField(.keyboardEventKeycode))
             commit()
+            return nil
+
+        // Autorepeats of a click key held down, while the ring is open or after the second press closed
+        // it: the app never saw the down, so it must not type the repeats.
+        case .keyDown where pendingRelease == .key(code: event.getIntegerValueField(.keyboardEventKeycode))
+            && event.getIntegerValueField(.keyboardEventAutorepeat) != 0:
+            return nil
+
+        case .keyUp where openTrigger == .key
+            && openingBinding?.isKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == true:
+            commit()
+            return nil
+
+        case .keyUp where pendingRelease == .key(code: event.getIntegerValueField(.keyboardEventKeycode)):
+            pendingRelease = nil
             return nil
 
         case .mouseMoved where openTrigger == .key || openTrigger == .latched:
@@ -261,12 +316,12 @@ final class EventTapEngine {
             return Unmanaged.passUnretained(event)   // never consume: swallowing this freezes the cursor
 
         case .leftMouseDown where openTrigger == .latched:
-            swallowNextLeftUp = true
+            pendingRelease = .leftMouse
             commit()
             return nil   // the app underneath never sees the commit click
 
-        case .leftMouseUp where swallowNextLeftUp:
-            swallowNextLeftUp = false
+        case .leftMouseUp where pendingRelease == .leftMouse:
+            pendingRelease = nil
             return nil
 
         case .keyDown where openTrigger == .latched
@@ -279,15 +334,18 @@ final class EventTapEngine {
         }
     }
 
-    /// Anchors a new session under the cursor and blooms the ring. A held trigger passes its binding
-    /// so release tracking and the watchdog follow it; a latched ring holds nothing and passes nil.
-    private func beginSession(at location: CGPoint, trigger: OpenTrigger, binding: TriggerBinding?) {
+    /// Anchors a new session under the cursor and blooms the ring. A key or button trigger passes its
+    /// binding so release and second-press tracking follow it; the trackpad tap passes nil. A click
+    /// trigger passes the release of its opening press, which arrives while the ring stays open.
+    private func beginSession(at location: CGPoint, trigger: OpenTrigger, binding: TriggerBinding?,
+                              swallowing release: Release?) {
         anchor = location
         selection = .none
         openTrigger = trigger
-        heldBinding = binding
-        swallowNextLeftUp = false
-        if let binding { armWatchdog(for: binding) }
+        openingBinding = binding
+        pendingRelease = release
+        // Only a held ring can lose its release; a latched ring holds nothing to poll.
+        if let binding, trigger != .latched { armWatchdog(for: binding) }
         DispatchQueue.main.async { self.onBloom(self.anchor) }
     }
 
@@ -295,7 +353,7 @@ final class EventTapEngine {
     private func commit() {
         let committed = selection
         openTrigger = nil
-        heldBinding = nil
+        openingBinding = nil
         watchdog?.cancel()
         DispatchQueue.main.async { self.onCommit(committed) }
     }
@@ -335,7 +393,7 @@ final class EventTapEngine {
 
     private func closeAndCancel() {
         openTrigger = nil
-        heldBinding = nil
+        openingBinding = nil
         watchdog?.cancel()
         DispatchQueue.main.async { self.onCancel() }
     }
