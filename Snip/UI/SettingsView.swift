@@ -20,18 +20,7 @@ struct TriggerSettingsView: View {
     @State private var shortcutMonitor: Any?
     @State private var startsAtLogin = SMAppService.mainApp.status == .enabled
 
-    /// The two ways to arm the trigger. A key or a mouse button can be held; only a mouse button can
-    /// be double-clicked (with its second press held). The trackpad tap is a separate switch.
-    private enum Gesture: String, CaseIterable, Identifiable {
-        case hold = "Hold"
-        case doubleClick = "Double-click"
-        var id: String { rawValue }
-    }
-
-    private var currentGesture: Gesture {
-        if case .doubleClickMouseButton = model.triggerConfig.binding { return .doubleClick }
-        return .hold
-    }
+    private var currentGesture: TriggerGesture { model.triggerConfig.binding.gesture }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -114,9 +103,9 @@ struct TriggerSettingsView: View {
     /// edge. The signal appears only as that thin edge of light, never as a flat filled segment.
     private var gestureSegments: some View {
         HStack(spacing: 3) {
-            ForEach(Gesture.allCases) { gesture in
+            ForEach([TriggerGesture.hold, .doubleClick], id: \.self) { gesture in
                 let on = currentGesture == gesture
-                Text(gesture.rawValue)
+                Text(gesture.title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(on ? HUD.textPrimary : HUD.textSecondary)
                     .padding(.horizontal, 12)
@@ -172,30 +161,16 @@ struct TriggerSettingsView: View {
             gesture = "Hold your trigger to open the ring under the cursor, drag to a wedge, and release to insert. Release in the middle to cancel. Record a keyboard shortcut, the middle button, or a side/thumb button."
         case .doubleClick:
             gesture = "Double-click your mouse button and keep the second press held: the ring opens under the cursor. Drag to a wedge and release to insert; release in the middle to cancel."
+        case .click:
+            gesture = "Press your trigger once and the ring opens under the cursor and stays open. Move to a wedge and press the trigger again, or click, to insert. Press it in the middle, or press Escape, to cancel. Record a keyboard shortcut, the middle button, or a side/thumb button."
         }
         guard model.triggerConfig.trackpadDoubleTap else { return gesture }
         return gesture + " With the trackpad switch on, a four-finger double tap also opens the ring, and it stays open: move to a wedge and click to insert, or press Escape to cancel."
     }
 
-    /// Sets the gesture and rebuilds the binding so the segments and label never disagree. Double-click
-    /// needs a mouse button, so flipping a key binding to double-click defaults it to the middle button.
-    private func setGesture(_ gesture: Gesture) {
-        switch gesture {
-        case .hold:
-            if case let .doubleClickMouseButton(n) = model.triggerConfig.binding {
-                model.triggerConfig.binding = .holdMouseButton(n)
-                model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: n)
-            }
-        case .doubleClick:
-            switch model.triggerConfig.binding {
-            case .holdMouseButton(let n), .doubleClickMouseButton(let n):
-                model.triggerConfig.binding = .doubleClickMouseButton(n)
-                model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: n)
-            case .holdKey:
-                model.triggerConfig.binding = .doubleClickMouseButton(2)
-                model.triggerConfig.label = TriggerCapture.mouseButtonLabel(for: 2)
-            }
-        }
+    /// Sets the gesture and rebuilds the binding so the segments and label never disagree.
+    private func setGesture(_ gesture: TriggerGesture) {
+        model.triggerConfig = TriggerCapture.changingGesture(of: model.triggerConfig, to: gesture)
     }
 
     private func startRecordingShortcut() {
@@ -301,7 +276,7 @@ struct AppsSettingsView: View {
                 Text(config.label)
                     .font(.system(size: 12))
                     .foregroundStyle(HUD.textTertiary)
-                gestureMenu(for: rule)
+                gestureMenu(for: config, of: rule.bundleID)
                 Button("Record") { startRecording(for: rule.bundleID) }
                     .buttonStyle(MachinedKeyButtonStyle())
                     .disabled(recordingBundleID != nil)
@@ -350,37 +325,24 @@ struct AppsSettingsView: View {
         return false
     }
 
-    /// Hold vs double-click for one app's custom trigger. Double-click needs a mouse button, so
-    /// flipping a key binding to double-click defaults it to the middle button (mirrors the global pane).
-    private func gestureMenu(for rule: AppRule) -> some View {
+    /// The gesture of one app's custom trigger (mirrors the global pane).
+    private func gestureMenu(for config: TriggerConfig, of bundleID: String) -> some View {
         Menu {
-            Button("Hold") { setGesture(doubleClick: false, for: rule.bundleID) }
-            Button("Double-click") { setGesture(doubleClick: true, for: rule.bundleID) }
+            ForEach([TriggerGesture.hold, .doubleClick], id: \.self) { gesture in
+                Button(gesture.title) { setGesture(gesture, for: bundleID) }
+            }
         } label: {
-            Text(isDoubleClick(rule) ? "Double-click" : "Hold")
+            Text(config.binding.gesture.title)
         }
         .menuStyle(.button)
         .buttonStyle(MachinedKeyButtonStyle())
         .fixedSize()
     }
 
-    private func setGesture(doubleClick: Bool, for bundleID: String) {
-        guard let index = model.appRules.firstIndex(where: { $0.bundleID == bundleID }),
-              case let .trigger(config) = model.appRules[index].behavior else { return }
-        let binding: TriggerBinding
-        switch (doubleClick, config.binding) {
-        case (true, .holdMouseButton(let n)), (true, .doubleClickMouseButton(let n)):
-            binding = .doubleClickMouseButton(n)
-        case (true, .holdKey):
-            binding = .doubleClickMouseButton(2)   // double-click can't bind a key; default to middle
-        case (false, .doubleClickMouseButton(let n)):
-            binding = .holdMouseButton(n)
-        case (false, _):
-            binding = config.binding   // already a hold
-        }
-        let label: String
-        if case .holdKey = binding { label = config.label } else { label = TriggerCapture.mouseButtonLabel(for: binding.mouseButtonNumber ?? 2) }
-        setBehavior(.trigger(TriggerConfig(binding: binding, label: label)), for: bundleID)
+    private func setGesture(_ gesture: TriggerGesture, for bundleID: String) {
+        guard let rule = model.appRules.first(where: { $0.bundleID == bundleID }),
+              case let .trigger(config) = rule.behavior else { return }
+        setBehavior(.trigger(TriggerCapture.changingGesture(of: config, to: gesture)), for: bundleID)
     }
 
     private func setBehavior(_ behavior: AppBehavior, for bundleID: String) {
@@ -498,5 +460,15 @@ struct AppsSettingsView: View {
     private func remove(_ rule: AppRule) {
         model.appRules.removeAll { $0.id == rule.id }
         onConfigChanged()
+    }
+}
+
+private extension TriggerGesture {
+    var title: String {
+        switch self {
+        case .hold: return "Hold"
+        case .doubleClick: return "Double-click"
+        case .click: return "Click"
+        }
     }
 }

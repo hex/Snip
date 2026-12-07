@@ -1,5 +1,5 @@
-// ABOUTME: Tests for TriggerBinding, the pure matching logic behind hold/double-click triggers.
-// ABOUTME: Covers mouse-down open gating, key matching, accessors, and Codable round-trips.
+// ABOUTME: Tests for TriggerBinding, the pure matching logic behind hold, double-click and click triggers.
+// ABOUTME: Covers mouse-down open gating, key matching, accessors, gesture changes, and Codable.
 import XCTest
 import CoreGraphics
 @testable import SnipKit
@@ -39,6 +39,16 @@ final class TriggerConfigTests: XCTestCase {
         XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 2))
     }
 
+    /// A click binding opens on any press of its button: the window server reports a press right after
+    /// a commit as the 2nd click of a series, and that press must open the ring again.
+    func testClickMouseButtonOpensOnAnyPressOfItsButton() {
+        let binding = TriggerBinding.clickMouseButton(4)
+        XCTAssertTrue(binding.mouseDownOpens(button: 4, clickState: 1))
+        XCTAssertTrue(binding.mouseDownOpens(button: 4, clickState: 2))
+        XCTAssertTrue(binding.mouseDownOpens(button: 4, clickState: 3))
+        XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 1))
+    }
+
     func testKeyBindingNeverOpensOnMouseDown() {
         let binding = TriggerBinding.holdKey(code: 49, modifierRawValue: CGEventFlags.maskAlternate.rawValue)
         XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 2))
@@ -76,6 +86,18 @@ final class TriggerConfigTests: XCTestCase {
         XCTAssertFalse(f13.keyOpens(code: 105, flags: [.maskShift]))
     }
 
+    func testClickKeyOpensOnExactModifiersAndMatchesKeycodeIgnoringModifiers() {
+        let binding = TriggerBinding.clickKey(code: 49, modifierRawValue: CGEventFlags.maskAlternate.rawValue)
+        XCTAssertTrue(binding.keyOpens(code: 49, flags: [.maskAlternate]))
+        XCTAssertFalse(binding.keyOpens(code: 49, flags: []))
+        XCTAssertFalse(binding.keyOpens(code: 49, flags: [.maskAlternate, .maskCommand]))
+        XCTAssertTrue(binding.isKeyCode(49))
+        XCTAssertFalse(binding.isKeyCode(50))
+        XCTAssertEqual(binding.keyCode, 49)
+        XCTAssertNil(binding.mouseButtonNumber)
+        XCTAssertFalse(binding.mouseDownOpens(button: 2, clickState: 1))
+    }
+
     func testMouseBindingNeverOpensOnKey() {
         XCTAssertFalse(TriggerBinding.holdMouseButton(2).keyOpens(code: 49, flags: [.maskAlternate]))
     }
@@ -107,6 +129,37 @@ final class TriggerConfigTests: XCTestCase {
         XCTAssertNil(optionSpace().mouseButtonNumber)
     }
 
+    // MARK: gesture — which of the three gestures a binding is, and switching it keeps the input
+
+    func testGestureOfEachCase() {
+        XCTAssertEqual(optionSpace().gesture, .hold)
+        XCTAssertEqual(TriggerBinding.holdMouseButton(2).gesture, .hold)
+        XCTAssertEqual(TriggerBinding.doubleClickMouseButton(2).gesture, .doubleClick)
+        XCTAssertEqual(TriggerBinding.clickKey(code: 105, modifierRawValue: 0).gesture, .click)
+        XCTAssertEqual(TriggerBinding.clickMouseButton(3).gesture, .click)
+    }
+
+    func testChangingGestureKeepsTheKeyChord() {
+        let alt = CGEventFlags.maskAlternate.rawValue
+        XCTAssertEqual(optionSpace().changingGesture(to: .click), .clickKey(code: 49, modifierRawValue: alt))
+        XCTAssertEqual(TriggerBinding.clickKey(code: 49, modifierRawValue: alt).changingGesture(to: .hold), optionSpace())
+        XCTAssertEqual(optionSpace().changingGesture(to: .hold), optionSpace())
+    }
+
+    func testChangingGestureKeepsTheMouseButton() {
+        XCTAssertEqual(TriggerBinding.clickMouseButton(3).changingGesture(to: .hold), .holdMouseButton(3))
+        XCTAssertEqual(TriggerBinding.holdMouseButton(3).changingGesture(to: .click), .clickMouseButton(3))
+        XCTAssertEqual(TriggerBinding.holdMouseButton(4).changingGesture(to: .doubleClick), .doubleClickMouseButton(4))
+        XCTAssertEqual(TriggerBinding.doubleClickMouseButton(3).changingGesture(to: .click), .clickMouseButton(3))
+        XCTAssertEqual(TriggerBinding.doubleClickMouseButton(3).changingGesture(to: .hold), .holdMouseButton(3))
+    }
+
+    func testAKeyAskedToDoubleClickBecomesTheMiddleButton() {   // a key can't be double-clicked
+        XCTAssertEqual(optionSpace().changingGesture(to: .doubleClick), .doubleClickMouseButton(2))
+        XCTAssertEqual(TriggerBinding.clickKey(code: 105, modifierRawValue: 0).changingGesture(to: .doubleClick),
+                       .doubleClickMouseButton(2))
+    }
+
     // MARK: Codable — a stale UserDefaults blob must survive a round-trip for every case
 
     private func roundTrip(_ binding: TriggerBinding) throws -> TriggerBinding {
@@ -127,6 +180,23 @@ final class TriggerConfigTests: XCTestCase {
     func testCodableRoundTripDoubleClickMouseButton() throws {
         let b = TriggerBinding.doubleClickMouseButton(2)
         XCTAssertEqual(try roundTrip(b), b)
+    }
+
+    func testCodableRoundTripClickKey() throws {
+        let b = TriggerBinding.clickKey(code: 105, modifierRawValue: CGEventFlags.maskShift.rawValue)
+        XCTAssertEqual(try roundTrip(b), b)
+    }
+
+    func testCodableRoundTripClickMouseButton() throws {
+        let b = TriggerBinding.clickMouseButton(3)
+        XCTAssertEqual(try roundTrip(b), b)
+    }
+
+    /// A key binding stored by a shipped build (⌥Space) still decodes: adding gestures must never
+    /// change how the existing cases are encoded.
+    func testStoredHoldKeyBindingStillDecodes() throws {
+        let stored = #"{"holdKey":{"code":49,"modifierRawValue":524288}}"#
+        XCTAssertEqual(try JSONDecoder().decode(TriggerBinding.self, from: Data(stored.utf8)), optionSpace())
     }
 
     // MARK: TriggerConfig default — the out-of-box gesture is a middle-button hold

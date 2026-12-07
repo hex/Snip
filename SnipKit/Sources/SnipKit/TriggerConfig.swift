@@ -1,26 +1,35 @@
-// ABOUTME: The user's single trigger for opening the ring: a held key chord, a held mouse button,
-// ABOUTME: or a double-click-and-hold of a mouse button. Pure matching logic; no event tap here.
+// ABOUTME: The user's single trigger for opening the ring: a held key chord or mouse button, a
+// ABOUTME: double-click-and-hold of a mouse button, or a click toggle. Pure matching logic; no event tap.
 import CoreGraphics
 import Foundation
 
-/// How the ring is opened. A key chord and a mouse button are both "hold" gestures; a mouse button
-/// can also be armed by a double-click whose second press is then held. Modelling the three cases
-/// as one enum makes the illegal combination "double-click a keyboard key" unrepresentable.
+/// The three ways a trigger opens the ring. Hold: the ring is open while the input is held.
+/// Double-click: a mouse button's second press opens it and is held. Click: one press opens the ring
+/// and it stays open until a second press (or a click) inserts.
+public enum TriggerGesture: String, CaseIterable {
+    case hold, doubleClick, click
+}
+
+/// How the ring is opened: a gesture applied to a key chord or a mouse button. Modelling each
+/// legal pair as one case makes the illegal combination "double-click a keyboard key"
+/// unrepresentable, and keeps stored bindings decoding as they always have.
 public enum TriggerBinding: Codable, Equatable {
     case holdKey(code: Int, modifierRawValue: UInt64)
+    case clickKey(code: Int, modifierRawValue: UInt64)
     case holdMouseButton(Int)
     case doubleClickMouseButton(Int)
+    case clickMouseButton(Int)
 
-    /// Does a mouse-button press open the ring? A hold opens on any press of its button; a
-    /// double-click opens only once the window server reports the click is the 2nd (or later) in a
-    /// series, so the first single click passes through to the app underneath.
+    /// Does a mouse-button press open the ring? A hold or a click opens on any press of its button;
+    /// a double-click opens only once the window server reports the click is the 2nd (or later) in
+    /// a series, so the first single click passes through to the app underneath.
     public func mouseDownOpens(button: Int64, clickState: Int64) -> Bool {
         switch self {
-        case .holdMouseButton(let n):
+        case .holdMouseButton(let n), .clickMouseButton(let n):
             return button == Int64(n)
         case .doubleClickMouseButton(let n):
             return button == Int64(n) && clickState >= 2
-        case .holdKey:
+        case .holdKey, .clickKey:
             return false
         }
     }
@@ -32,20 +41,26 @@ public enum TriggerBinding: Codable, Equatable {
     /// Does a key press open the ring? The keycode must match and the watched modifiers must match
     /// exactly, so ⌘⌥Space never fires an ⌥Space binding.
     public func keyOpens(code: Int64, flags: CGEventFlags) -> Bool {
-        guard case let .holdKey(c, raw) = self, code == Int64(c) else { return false }
-        let watched = Self.watchedModifiers
-        return flags.intersection(watched) == CGEventFlags(rawValue: raw).intersection(watched)
+        switch self {
+        case .holdKey(let c, let raw), .clickKey(let c, let raw):
+            guard code == Int64(c) else { return false }
+            let watched = Self.watchedModifiers
+            return flags.intersection(watched) == CGEventFlags(rawValue: raw).intersection(watched)
+        case .holdMouseButton, .doubleClickMouseButton, .clickMouseButton:
+            return false
+        }
     }
 
-    /// Is this the bound key's keycode, regardless of modifiers? Used to swallow autorepeats and to
-    /// commit on key-up, where the user may have released the modifier while still holding the key.
+    /// Is this the bound key's keycode, regardless of modifiers? Used to swallow autorepeats, to commit
+    /// on key-up, where the user may have released the modifier while still holding the key, and to
+    /// commit a click ring on the second press.
     public func isKeyCode(_ code: Int64) -> Bool {
-        guard case let .holdKey(c, _) = self else { return false }
+        guard let c = keyCode else { return false }
         return code == Int64(c)
     }
 
-    /// Is this the bound mouse button? Used to track drag and commit on release once the ring is open,
-    /// where the double-click gate no longer applies.
+    /// Is this the bound mouse button? Used to track drag and commit on release (or on the second
+    /// press of a click) once the ring is open, where the double-click gate no longer applies.
     public func isMouseButton(_ button: Int64) -> Bool {
         guard let n = mouseButtonNumber else { return false }
         return button == Int64(n)
@@ -53,15 +68,44 @@ public enum TriggerBinding: Codable, Equatable {
 
     /// The bound keycode, for polling `keyState` in the watchdog. Nil for mouse bindings.
     public var keyCode: Int? {
-        guard case let .holdKey(c, _) = self else { return nil }
-        return c
+        switch self {
+        case .holdKey(let c, _), .clickKey(let c, _): return c
+        case .holdMouseButton, .doubleClickMouseButton, .clickMouseButton: return nil
+        }
     }
 
     /// The bound mouse-button number, for polling `buttonState` in the watchdog. Nil for a key binding.
     public var mouseButtonNumber: Int? {
         switch self {
-        case .holdMouseButton(let n), .doubleClickMouseButton(let n): return n
-        case .holdKey: return nil
+        case .holdMouseButton(let n), .doubleClickMouseButton(let n), .clickMouseButton(let n): return n
+        case .holdKey, .clickKey: return nil
+        }
+    }
+
+    public var gesture: TriggerGesture {
+        switch self {
+        case .holdKey, .holdMouseButton: return .hold
+        case .doubleClickMouseButton: return .doubleClick
+        case .clickKey, .clickMouseButton: return .click
+        }
+    }
+
+    /// The same key chord or mouse button under another gesture. A key can't be double-clicked, so
+    /// a key asked to become a double-click becomes the middle button.
+    public func changingGesture(to gesture: TriggerGesture) -> TriggerBinding {
+        switch self {
+        case .holdKey(let c, let raw), .clickKey(let c, let raw):
+            switch gesture {
+            case .hold: return .holdKey(code: c, modifierRawValue: raw)
+            case .doubleClick: return .doubleClickMouseButton(2)
+            case .click: return .clickKey(code: c, modifierRawValue: raw)
+            }
+        case .holdMouseButton(let n), .doubleClickMouseButton(let n), .clickMouseButton(let n):
+            switch gesture {
+            case .hold: return .holdMouseButton(n)
+            case .doubleClick: return .doubleClickMouseButton(n)
+            case .click: return .clickMouseButton(n)
+            }
         }
     }
 }

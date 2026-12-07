@@ -30,6 +30,15 @@ enum TriggerCapture {
         }
     }
 
+    /// The config under another gesture. A key keeps its label; a mouse button is relabelled from its
+    /// number, since a key asked to double-click becomes the middle button.
+    static func changingGesture(of config: TriggerConfig, to gesture: TriggerGesture) -> TriggerConfig {
+        var next = config
+        next.binding = config.binding.changingGesture(to: gesture)
+        if let button = next.binding.mouseButtonNumber { next.label = mouseButtonLabel(for: button) }
+        return next
+    }
+
     static func mouseButtonLabel(for button: Int) -> String {
         switch button {
         case 2: return "Middle Button"
